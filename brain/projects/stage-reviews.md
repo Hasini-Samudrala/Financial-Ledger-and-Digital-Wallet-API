@@ -36,9 +36,25 @@ from the **Implementation Milestones** (from `docs/development-plan.md`).
 - **What changed / improved:** Removed `appication.properties` in favor of `src/test/resources/application.properties` (`./target/test-data/test_ledger.db`), added max-amount validation and in-memory rate limiting with regression tests (`DEF-08`, `DEF-09`), updated `docs/openapi.yaml` for `429`, updated `docs/traceability-matrix.md` with real PRs `#7`–`#25`, and added `.github/scripts/ci_checks.py` to `.github/workflows/ci.yml`.
 - **Pending external CI step:** Push changes via PR and confirm `.github/workflows/ci.yml` passes on GitHub Actions.
 
-### SDLC Stage 4 — Review (`Pending — Manual Team Activities Required`)
-- **Status:** **Not yet executed.** Code inspection and JUnit tests do **not** replace live demonstrations.
-- **Remaining Manual Checklist for Team:** see [`STAGE4-MANUAL-CHECKLIST.md`](../../STAGE4-MANUAL-CHECKLIST.md) (single source of truth; every item there is unchecked until the team performs it and records evidence).
+### SDLC Stage 4 — Review (`Local Review Complete; GitHub PR/CI & Release Tag Pending`)
+- **Scope:** Live functional demonstration on disposable SQLite DBs, end-to-end `simulate-transfer` (14 steps), live `local-check`, live `brain-query`, end-to-end requirement traceability (`FR-2.5`), and `v1.0.0` release notes preparation (no Git commits, pushes, or tags created).
+- **What worked:**
+  - `.\mvnw.cmd clean test` passed **43/43 JUnit tests** (0 failures, 0 errors, 0 skipped) on Java 21.0.7, including the 2 final-audit regression tests (`reconciliationReportsExactTotalsBeyondInt64AndModifiesNothing` and `decimalMonetaryAmountsAreRejectedWithoutAnyStateChange`).
+  - `python .github/scripts/ci_checks.py` printed `All CI repository validation checks PASSED (lint, secrets, skills, brain schema, wikilinks, ADR citations).`
+  - `.\mvnw.cmd clean package -DskipTests` built `target/financial-ledger-api-0.0.1-SNAPSHOT.jar` cleanly (`BUILD SUCCESS`).
+  - Live `local-check` on disposable DB (`target/stage4-demo/demo_ledger.db`, port `18080`) returned `GET /health` → `200 {"status":"UP"}` and shut down cleanly.
+  - Live functional demonstration verified all core flows: registration (`201`), INR wallet creation (`201`, balance `0`), admin funding (`200`, `10000`), balance lookup via username and UUID routes (`200`), transfer (`201`, `3500`), idempotent replay (`200`, `Idempotent-Replayed: true`), idempotency-key misuse (`409 IDEMPOTENCY_CONFLICT`), concurrent same-key requests (`[200, 201]`, 1 transfer), concurrent overdraft protection (`[201, 409]`), ledger history (`200`, 4 entries), transfer reversal (`201`) + duplicate reversal rejection (`409 TRANSFER_NOT_REVERSIBLE`), ledger integrity (`200 PASS`, 10 entries, `chainValid: true`, `checkpointValid: true`), and reconciliation (`200 PASS`, balanced `22000` INR).
+  - `simulate-transfer` skill executed all 14 steps end-to-end on a dedicated disposable DB (`target/stage4-demo/simulate_transfer.db`, port `18081`), ending with `alice=1000`, `bob=9000`, and `GET /admin/reconciliation` `PASS` (`19000` INR balanced).
+  - Live `brain-query` answered the idempotency & duplicate-transfer question from cited Second Brain notes (`[[api-idempotency-keys]]`, `[[race-conditions]]`, `[[sqlite-acid-transactions-final]]`, `[[srs-requirements-notes]]`).
+  - Requirement traceability walkthrough (`FR-2.5`) verified from `[[api-idempotency-keys]]` → SRS v1.3 `FR-2.5` → `ADR-006` → `TransferController` / `TransferService` → `TransferAndConcurrencyIntegrationTest`.
+- **What did not work / Minor issues observed:**
+  - `javac` test compilation emitted deprecation warnings for `tools.jackson.databind.JsonNode.asText()` in existing test files (`AdminIntegrityAndReconciliationTest`, `ApiMilestoneIntegrationTest`, `AuditRegressionIntegrationTest`, `TransferAndConcurrencyIntegrationTest`, `TransferWorkflowRollbackAndUnitTest`); `src/main` compiled with 0 warnings.
+  - External GitHub/team items remain outside local execution scope: PR review/merge for recent local hardening changes, GitHub Actions cloud CI run, GitHub Issues linking in `docs/traceability-matrix.md`, SRS PDF regeneration for `docs/srs-change-record.md`, and `v1.0.0` Git tag creation.
+- **Improvements / Limitations:**
+  - Replace deprecated `JsonNode.asText()` calls in test files in a future maintenance pass.
+  - System is single-instance by design (SQLite WAL + in-memory `RateLimitService`).
+  - `STAGE4-MANUAL-CHECKLIST.md` remains the record of team/GitHub sign-off items.
+- **Overall readiness:** **Ready for local sign-off and final PR/release approval** once the team completes GitHub PR review, confirms the GitHub Actions CI run, and creates the `v1.0.0` release tag.
 
 ---
 
