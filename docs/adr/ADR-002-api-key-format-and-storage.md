@@ -4,6 +4,7 @@
 - **Date:** 2026-11-25
 - **Deciders:** Team 404 (all members approved 2026-11-25)
 - **SRS reference:** FR-1.1, NFR-6, Appendix B (User entity)
+- **Research notes:** [[api-key-authentication]]
 
 ---
 

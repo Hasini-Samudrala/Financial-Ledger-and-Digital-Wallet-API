@@ -57,3 +57,10 @@ Follow these rules:
     - Do not silently mix information from the source with general knowledge.
     - If the source does not explain something, do not pretend that it does.
 10. Output only the raw Markdown note. Do not include conversational introductions or closing remarks.
+
+## Reference Examples
+
+Existing distilled vault notes that follow this schema:
+
+- [[api-idempotency-keys]]
+- [[api-key-authentication]]

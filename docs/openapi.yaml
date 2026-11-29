@@ -51,6 +51,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /users/{username}/wallets:
     post:
@@ -83,6 +85,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "409":
           $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /users/{username}/wallets/{currencyCode}:
     get:
@@ -113,6 +117,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /wallets/{walletId}:
     get:
@@ -137,6 +143,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /wallets/{walletId}/ledger-entries:
     get:
@@ -179,6 +187,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /admin/funding:
     post:
@@ -207,6 +217,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /transfers:
     post:
@@ -259,6 +271,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /transfers/{transferId}:
     get:
@@ -283,6 +297,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /transfers/{transferId}/reversal:
     post:
@@ -311,6 +327,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "503":
           $ref: "#/components/responses/ServiceUnavailable"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /admin/ledger-integrity:
     get:
@@ -327,6 +345,8 @@ paths:
                 $ref: "#/components/schemas/LedgerIntegrityReport"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
   /admin/reconciliation:
     get:
@@ -343,6 +363,8 @@ paths:
                 $ref: "#/components/schemas/ReconciliationReport"
         "401":
           $ref: "#/components/responses/Unauthorized"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
 
 components:
   securitySchemes:
@@ -406,6 +428,17 @@ components:
             $ref: "#/components/schemas/ErrorResponse"
     Conflict:
       description: Duplicate username/wallet, idempotency conflict, insufficient funds, or non-reversible transfer
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/ErrorResponse"
+    TooManyRequests:
+      description: Rate limit exceeded
+      headers:
+        Retry-After:
+          schema:
+            type: string
+            example: "60"
       content:
         application/json:
           schema:
@@ -611,10 +644,10 @@ components:
           type: string
         totalDebitsMinor:
           type: integer
-          format: int64
+          description: Exact aggregate total; may exceed the signed 64-bit range (no int64 format).
         totalCreditsMinor:
           type: integer
-          format: int64
+          description: Exact aggregate total; may exceed the signed 64-bit range (no int64 format).
         balanced:
           type: boolean
     UnbalancedTransaction:
@@ -628,10 +661,10 @@ components:
           type: string
         totalDebitsMinor:
           type: integer
-          format: int64
+          description: Exact aggregate total; may exceed the signed 64-bit range (no int64 format).
         totalCreditsMinor:
           type: integer
-          format: int64
+          description: Exact aggregate total; may exceed the signed 64-bit range (no int64 format).
     WalletDiscrepancy:
       type: object
       required: [walletId, userId, currencyCode, storedBalanceMinor, ledgerBalanceMinor, differenceMinor]
@@ -649,10 +682,10 @@ components:
           format: int64
         ledgerBalanceMinor:
           type: integer
-          format: int64
+          description: Ledger-derived balance (credits minus debits), computed exactly.
         differenceMinor:
           type: integer
-          format: int64
+          description: storedBalanceMinor minus ledgerBalanceMinor, computed exactly.
     ReconciliationReport:
       type: object
       required: [status, currencyTotals, unbalancedTransactions, walletDiscrepancies, walletCount, matchedWalletCount, checkedAt]
@@ -704,6 +737,7 @@ components:
                 - IDEMPOTENCY_CONFLICT
                 - INSUFFICIENT_FUNDS
                 - TRANSFER_NOT_REVERSIBLE
+                - RATE_LIMIT_EXCEEDED
                 - SERVICE_UNAVAILABLE
                 - INTERNAL_ERROR
             message:

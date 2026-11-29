@@ -1,5 +1,6 @@
 package com.finledger.api.transfer;
 
+import com.finledger.api.exception.ApiException;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -38,6 +39,10 @@ public class TransferController {
             @RequestHeader(value = "Idempotency-Key", required = false) String idempotencyKey,
             @RequestBody CreateTransferRequest request,
             Authentication authentication) {
+        if (request == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Request body is required.");
+        }
         TransferService.TransferExecutionResult result = transferService.createTransfer(
                 authentication.getName(),
                 idempotencyKey,

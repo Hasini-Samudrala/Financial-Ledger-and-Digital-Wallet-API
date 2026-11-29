@@ -46,6 +46,10 @@ Technical research used to understand and make decisions about the system.
 - [[resources/race-conditions|Race Conditions]]
 - [[resources/integration-testing-and-rollback|Integration Testing and Rollback]]
 
+### Security and Authentication
+
+- [[resources/api-key-authentication|API Key Authentication]]
+
 ### Ledger Integrity
 
 - [[resources/immutable-audit-trails-and-reversals|Immutable Audit Trails and Reversals]]

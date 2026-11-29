@@ -20,12 +20,22 @@ public class AppProperties {
     private Map<String, CurrencyConfig> currency = new HashMap<>();
     private String adminApiKey;
     private String ledgerHmacSecret;
+    private long maxTransactionAmountMinor = 100_000_000_000L;
     private SqliteConfigProperties sqlite = new SqliteConfigProperties();
+    private RateLimitProperties rateLimit = new RateLimitProperties();
 
     private byte[] decodedHmacSecret;
 
     @PostConstruct
     void validate() {
+        if (maxTransactionAmountMinor <= 0) {
+            throw new IllegalStateException(
+                    "app.max-transaction-amount-minor must be a positive integer.");
+        }
+        if (rateLimit.getWindowSeconds() <= 0) {
+            throw new IllegalStateException(
+                    "app.rate-limit.window-seconds must be a positive integer.");
+        }
         if (ledgerHmacSecret == null || ledgerHmacSecret.isBlank()) {
             throw new IllegalStateException(
                     "LEDGER_HMAC_SECRET (app.ledger-hmac-secret) must be configured and at least 32 bytes.");
@@ -83,6 +93,88 @@ public class AppProperties {
 
     public void setSqlite(SqliteConfigProperties sqlite) {
         this.sqlite = sqlite;
+    }
+
+    public long getMaxTransactionAmountMinor() {
+        return maxTransactionAmountMinor;
+    }
+
+    public void setMaxTransactionAmountMinor(long maxTransactionAmountMinor) {
+        this.maxTransactionAmountMinor = maxTransactionAmountMinor;
+    }
+
+    public RateLimitProperties getRateLimit() {
+        return rateLimit;
+    }
+
+    public void setRateLimit(RateLimitProperties rateLimit) {
+        this.rateLimit = rateLimit;
+    }
+
+    public static class RateLimitProperties {
+        private boolean enabled = true;
+        private int windowSeconds = 60;
+        private int publicRequestsPerWindow = 60;
+        private int authFailurePerWindow = 30;
+        private int adminRequestsPerWindow = 60;
+        private int transferRequestsPerWindow = 60;
+        private int userRequestsPerWindow = 120;
+
+        public boolean isEnabled() {
+            return enabled;
+        }
+
+        public void setEnabled(boolean enabled) {
+            this.enabled = enabled;
+        }
+
+        public int getWindowSeconds() {
+            return windowSeconds;
+        }
+
+        public void setWindowSeconds(int windowSeconds) {
+            this.windowSeconds = windowSeconds;
+        }
+
+        public int getPublicRequestsPerWindow() {
+            return publicRequestsPerWindow;
+        }
+
+        public void setPublicRequestsPerWindow(int publicRequestsPerWindow) {
+            this.publicRequestsPerWindow = publicRequestsPerWindow;
+        }
+
+        public int getAuthFailurePerWindow() {
+            return authFailurePerWindow;
+        }
+
+        public void setAuthFailurePerWindow(int authFailurePerWindow) {
+            this.authFailurePerWindow = authFailurePerWindow;
+        }
+
+        public int getAdminRequestsPerWindow() {
+            return adminRequestsPerWindow;
+        }
+
+        public void setAdminRequestsPerWindow(int adminRequestsPerWindow) {
+            this.adminRequestsPerWindow = adminRequestsPerWindow;
+        }
+
+        public int getTransferRequestsPerWindow() {
+            return transferRequestsPerWindow;
+        }
+
+        public void setTransferRequestsPerWindow(int transferRequestsPerWindow) {
+            this.transferRequestsPerWindow = transferRequestsPerWindow;
+        }
+
+        public int getUserRequestsPerWindow() {
+            return userRequestsPerWindow;
+        }
+
+        public void setUserRequestsPerWindow(int userRequestsPerWindow) {
+            this.userRequestsPerWindow = userRequestsPerWindow;
+        }
     }
 
     public static class CurrencyConfig {

@@ -38,6 +38,7 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
     private final UserRepository userRepository;
     private final SqliteTransactionExecutor txExecutor;
     private final AppProperties appProperties;
+    private final RateLimitService rateLimitService;
     private final ObjectMapper objectMapper;
 
     public ApiKeyAuthFilter(
@@ -45,11 +46,13 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             UserRepository userRepository,
             SqliteTransactionExecutor txExecutor,
             AppProperties appProperties,
+            RateLimitService rateLimitService,
             ObjectMapper objectMapper) {
         this.apiKeyService = apiKeyService;
         this.userRepository = userRepository;
         this.txExecutor = txExecutor;
         this.appProperties = appProperties;
+        this.rateLimitService = rateLimitService;
         this.objectMapper = objectMapper;
     }
 
@@ -67,15 +70,32 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
             HttpServletResponse response,
             FilterChain filterChain) throws ServletException, IOException {
         String path = request.getRequestURI();
+        String clientIp = request.getRemoteAddr();
+
+        RateLimitService.RateLimitDecision authBlock = rateLimitService.checkAuthFailureBlocked(clientIp);
+        if (!authBlock.allowed()) {
+            RateLimitFilter.writeTooManyRequests(response, objectMapper, authBlock.retryAfterSeconds());
+            return;
+        }
 
         if (path.startsWith("/admin/")) {
             if (!authenticateAdmin(request)) {
-                writeUnauthorized(response);
+                RateLimitService.RateLimitDecision failure = rateLimitService.recordAuthFailure(clientIp);
+                if (!failure.allowed()) {
+                    RateLimitFilter.writeTooManyRequests(response, objectMapper, failure.retryAfterSeconds());
+                } else {
+                    writeUnauthorized(response);
+                }
                 return;
             }
         } else {
             if (!authenticateUser(request)) {
-                writeUnauthorized(response);
+                RateLimitService.RateLimitDecision failure = rateLimitService.recordAuthFailure(clientIp);
+                if (!failure.allowed()) {
+                    RateLimitFilter.writeTooManyRequests(response, objectMapper, failure.retryAfterSeconds());
+                } else {
+                    writeUnauthorized(response);
+                }
                 return;
             }
         }
