@@ -164,7 +164,7 @@ All AI-generated changes must be reviewed by a human before merging.
 **SRS coverage:** TQ-1–TQ-8, SK-1–SK-5, SE-1–SE-7, CI-1–CI-6
 
 **Status note:**
-- **Implemented & tested locally:** All 29 JUnit tests, `README.md`, `docs/openapi.yaml` (12 endpoints), `ai-sessions/`, Agent Skills alignment, and Second Brain/SDLC documentation.
+- **Implemented & tested locally:** All 29 JUnit tests at this milestone (suite is now larger; see `docs/traceability-matrix.md` for the current count), `README.md`, `docs/openapi.yaml` (12 endpoints), `ai-sessions/`, Agent Skills alignment, and Second Brain/SDLC documentation.
 - **Not yet externally verified (deferred by team):** GitHub repository push, branch/PR workflow, and `.github/workflows/ci.yml` execution.
 
 **Goals:**
@@ -186,5 +186,5 @@ All AI-generated changes must be reviewed by a human before merging.
 - All ADRs have team sign-off.
 - All open APPROVAL-REQUIRED items are resolved.
 - Traceability matrix is complete.
-- OpenAPI spec describes all 11 endpoints.
+- OpenAPI spec describes all 12 endpoints.
 - `local-check` skill passes with the running application.

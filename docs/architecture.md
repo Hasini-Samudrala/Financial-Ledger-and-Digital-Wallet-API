@@ -66,26 +66,29 @@ All state lives in a single SQLite file.
 ```
 ┌─────────────────────────────────────────────────────┐
 │  Controller layer                                   │
-│  Receives HTTP; validates path params; delegates    │
-│  UserController, WalletController, LedgerController │
-│  TransferController, AdminController                │
+│  Receives HTTP; validates path/query params;        │
+│  delegates to services                              │
+│  HealthController, UserController, WalletController │
+│  TransferController, AdminFundingController,        │
+│  AdminLedgerController                              │
 └───────────────────────┬─────────────────────────────┘
                         │
 ┌───────────────────────▼─────────────────────────────┐
 │  Service layer                                      │
 │  Business rules, auth, ownership, concurrency       │
-│  UserService, ApiKeyService, WalletService          │
-│  TransferService, AdminService, LedgerHistoryService│
-│  IntegrityService, ReconciliationService            │
+│  UserService, ApiKeyService, WalletService,         │
+│  TransferService, FundingService,                   │
+│  AdminLedgerService, LedgerHashChainService,        │
+│  RateLimitService                                   │
 └───────────────────────┬─────────────────────────────┘
                         │
 ┌───────────────────────▼─────────────────────────────┐
-│  Repository layer                                   │
-│  Parameterised JDBC; BEGIN IMMEDIATE for writes     │
-│  UserRepository, WalletRepository                  │
-│  LedgerAccountRepository, LedgerEntryRepository    │
-│  TransferRepository, IdempotencyRepository         │
-│  IntegrityCheckpointRepository                     │
+│  Repository & DB layer                              │
+│  Parameterised JDBC; SqliteTransactionExecutor      │
+│  (BEGIN IMMEDIATE for writes, BEGIN DEFERRED reads) │
+│  UserRepository, WalletRepository,                  │
+│  LedgerRepository, TransferRepository,              │
+│  IdempotencyRepository                              │
 └───────────────────────┬─────────────────────────────┘
                         │
 ┌───────────────────────▼─────────────────────────────┐
@@ -93,11 +96,15 @@ All state lives in a single SQLite file.
 └─────────────────────────────────────────────────────┘
 ```
 
-**Security filter:** A Spring `SecurityFilterChain` bean intercepts every
-request. It passes `GET /health` and `POST /users` without credentials.
-All other routes require a valid `X-User-API-Key` or `X-Admin-API-Key` header.
-The filter never uses Spring's default auto-configured `InMemoryUserDetailsManager`
-or HTTP Basic auth (see ADR-002, NFR-6).
+**Security & rate-limit filters:** A Spring `SecurityFilterChain` bean
+(`SecurityConfig`) intercepts every request. `ApiKeyAuthFilter` passes
+`GET /health` and `POST /users` without credentials, and authenticates all
+other routes via `X-User-API-Key` or `X-Admin-API-Key` (never using Spring's
+auto-configured `InMemoryUserDetailsManager` or HTTP Basic auth; see ADR-002,
+NFR-6). `RateLimitFilter` runs immediately after `ApiKeyAuthFilter` to enforce
+in-memory fixed-window rate limits per authenticated `userId` (or per client IP
+for unauthenticated/admin routes and failed auth attempts). This in-memory
+limiter resets on restart and is intended for single-instance deployment only.
 
 ---
 
@@ -259,20 +266,19 @@ Client            WalletController      ApiKeyService      WalletService    DB
 ### 6.3 Admin funding (double-entry)
 
 ```
-Client              AdminController     AdminService          DB
-  │                       │                  │                 │
+Client       AdminFundingController    FundingService         DB
+  │                    │                     │                 │
   │─ POST /admin/funding ─▶                  │                 │
-  │  X-Admin-API-Key       │── fund() ───────▶                 │
-  │                        │                 │── BEGIN IMMEDIATE ──▶
-  │                        │                 │── SELECT systemFundingAccount
-  │                        │                 │── SELECT walletLedgerAccount
-  │                        │                 │── INSERT LedgerTransaction
-  │                        │                 │── INSERT LedgerEntry (debit system)
-  │                        │                 │── INSERT LedgerEntry (credit wallet)
-  │                        │                 │── UPDATE wallet stored_balance
-  │                        │                 │── UPDATE integrity_checkpoints
-  │                        │                 │── COMMIT ───────────▶
-  │◀─ 201 {ledgerTxId} ───│◀─────────────────│                 │
+  │  X-Admin-API-Key   │── fundWallet() ────▶                 │
+  │                    │                     │── BEGIN IMMEDIATE ──▶
+  │                    │                     │── SELECT wallet & accounts
+  │                    │                     │── INSERT LedgerTransaction
+  │                    │                     │── INSERT LedgerEntry (debit system)
+  │                    │                     │── INSERT LedgerEntry (credit wallet)
+  │                    │                     │── UPDATE wallet stored_balance
+  │                    │                     │── UPDATE integrity_checkpoints
+  │                    │                     │── COMMIT ───────────▶
+  │◀─ 200 {walletId, balanceMinor, currencyCode} ──│           │
 ```
 
 ---
@@ -366,6 +372,7 @@ Client           TransferController    TransferService          DB
 | Secret exposure | API key never logged; not in error responses; not committed |
 | Ledger tampering | SHA-256 hash chain + HMAC-SHA-256 checkpoint (ADR-004) |
 | Concurrency | `BEGIN IMMEDIATE` serialises writers (ADR-003) |
+| Rate limiting | `RateLimitFilter` + `RateLimitService` (in-memory fixed window; single-instance only) |
 
 ---
 

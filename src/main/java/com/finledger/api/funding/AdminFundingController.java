@@ -1,5 +1,7 @@
 package com.finledger.api.funding;
 
+import com.finledger.api.exception.ApiException;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
@@ -24,6 +26,10 @@ public class AdminFundingController {
 
     @PostMapping
     public ResponseEntity<FundingService.FundingResult> fundWallet(@RequestBody FundingRequest request) {
+        if (request == null) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "VALIDATION_ERROR",
+                    "Request body is required.");
+        }
         FundingService.FundingResult result = fundingService.fundWallet(
                 request.walletId(), request.amountMinor(), request.currencyCode());
         return ResponseEntity.ok(result);

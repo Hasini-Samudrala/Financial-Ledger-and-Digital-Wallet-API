@@ -1,5 +1,6 @@
 package com.finledger.api.transfer;
 
+import com.finledger.api.config.AppProperties;
 import com.finledger.api.config.SupportedCurrencies;
 import com.finledger.api.db.SqliteTransactionExecutor;
 import com.finledger.api.exception.ApiException;
@@ -39,6 +40,7 @@ public class TransferService {
     private final LedgerRepository ledgerRepository;
     private final LedgerHashChainService hashChainService;
     private final SupportedCurrencies supportedCurrencies;
+    private final AppProperties appProperties;
     private final SqliteTransactionExecutor txExecutor;
 
     public TransferService(
@@ -48,6 +50,7 @@ public class TransferService {
             LedgerRepository ledgerRepository,
             LedgerHashChainService hashChainService,
             SupportedCurrencies supportedCurrencies,
+            AppProperties appProperties,
             SqliteTransactionExecutor txExecutor) {
         this.transferRepository = transferRepository;
         this.idempotencyRepository = idempotencyRepository;
@@ -55,6 +58,7 @@ public class TransferService {
         this.ledgerRepository = ledgerRepository;
         this.hashChainService = hashChainService;
         this.supportedCurrencies = supportedCurrencies;
+        this.appProperties = appProperties;
         this.txExecutor = txExecutor;
     }
 
@@ -84,6 +88,11 @@ public class TransferService {
         if (amountMinor == null || amountMinor <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
                     "amountMinor must be a positive integer.");
+        }
+        long maxAmountMinor = appProperties.getMaxTransactionAmountMinor();
+        if (amountMinor > maxAmountMinor) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
+                    "amountMinor exceeds the maximum allowed transaction amount of " + maxAmountMinor + ".");
         }
 
         // Pre-lock existence, ownership, and currency checks (balance is checked under BEGIN IMMEDIATE).
@@ -135,6 +144,16 @@ public class TransferService {
             if (source.balanceMinor() < amountMinor) {
                 throw new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_FUNDS",
                         "The source wallet does not have sufficient funds.");
+            }
+            WalletRecord destination = walletRepository.findById(conn, destinationWalletId);
+            if (destination == null) {
+                throw new ApiException(HttpStatus.NOT_FOUND, "WALLET_NOT_FOUND", "Destination wallet not found.");
+            }
+            try {
+                Math.addExact(destination.balanceMinor(), amountMinor);
+            } catch (ArithmeticException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
+                        "Resulting destination wallet balance would exceed the maximum supported limit.");
             }
 
             String sourceAccountId = ledgerRepository.findWalletAccountId(conn, sourceWalletId);
@@ -241,6 +260,16 @@ public class TransferService {
             if (reversalSource.balanceMinor() < original.amountMinor()) {
                 throw new ApiException(HttpStatus.CONFLICT, "INSUFFICIENT_FUNDS",
                         "Destination wallet does not have sufficient funds to reverse this transfer.");
+            }
+            WalletRecord reversalDestination = walletRepository.findById(conn, original.sourceWalletId());
+            if (reversalDestination == null) {
+                throw new IllegalStateException("Original source wallet missing for reversal.");
+            }
+            try {
+                Math.addExact(reversalDestination.balanceMinor(), original.amountMinor());
+            } catch (ArithmeticException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
+                        "Resulting source wallet balance would exceed the maximum supported limit.");
             }
 
             String reversalSourceAccountId = ledgerRepository.findWalletAccountId(conn, original.destinationWalletId());

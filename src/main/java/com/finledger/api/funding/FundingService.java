@@ -1,5 +1,6 @@
 package com.finledger.api.funding;
 
+import com.finledger.api.config.AppProperties;
 import com.finledger.api.config.SupportedCurrencies;
 import com.finledger.api.db.SqliteTransactionExecutor;
 import com.finledger.api.exception.ApiException;
@@ -31,6 +32,7 @@ public class FundingService {
     private final LedgerRepository ledgerRepository;
     private final LedgerHashChainService hashChainService;
     private final SupportedCurrencies supportedCurrencies;
+    private final AppProperties appProperties;
     private final SqliteTransactionExecutor txExecutor;
 
     public FundingService(
@@ -38,11 +40,13 @@ public class FundingService {
             LedgerRepository ledgerRepository,
             LedgerHashChainService hashChainService,
             SupportedCurrencies supportedCurrencies,
+            AppProperties appProperties,
             SqliteTransactionExecutor txExecutor) {
         this.walletRepository = walletRepository;
         this.ledgerRepository = ledgerRepository;
         this.hashChainService = hashChainService;
         this.supportedCurrencies = supportedCurrencies;
+        this.appProperties = appProperties;
         this.txExecutor = txExecutor;
     }
 
@@ -51,6 +55,11 @@ public class FundingService {
         if (amountMinor == null || amountMinor <= 0) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
                     "amountMinor must be a positive integer.");
+        }
+        long maxAmountMinor = appProperties.getMaxTransactionAmountMinor();
+        if (amountMinor > maxAmountMinor) {
+            throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
+                    "amountMinor exceeds the maximum allowed transaction amount of " + maxAmountMinor + ".");
         }
         if (rawCurrencyCode == null || rawCurrencyCode.isBlank()) {
             throw new ApiException(HttpStatus.BAD_REQUEST, "UNSUPPORTED_CURRENCY",
@@ -71,6 +80,12 @@ public class FundingService {
             if (!wallet.currencyCode().equals(currencyCode)) {
                 throw new ApiException(HttpStatus.BAD_REQUEST, "CURRENCY_MISMATCH",
                         "Funding currency does not match wallet currency.");
+            }
+            try {
+                Math.addExact(wallet.balanceMinor(), amountMinor);
+            } catch (ArithmeticException ex) {
+                throw new ApiException(HttpStatus.BAD_REQUEST, "INVALID_AMOUNT",
+                        "Resulting wallet balance would exceed the maximum supported limit.");
             }
 
             String systemAccountId = ledgerRepository.findSystemFundingAccountId(conn, currencyCode);

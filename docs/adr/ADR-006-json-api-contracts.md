@@ -43,7 +43,7 @@ All error responses use this envelope — no exceptions:
 | 400 | `VALIDATION_ERROR` | Missing/invalid request fields |
 | 400 | `UNSUPPORTED_CURRENCY` | Currency code not in `{INR, USD}` |
 | 400 | `CURRENCY_MISMATCH` | Source and destination wallet currencies differ |
-| 400 | `INVALID_AMOUNT` | `amountMinor` ≤ 0 or non-integer |
+| 400 | `INVALID_AMOUNT` | `amountMinor` ≤ 0, above `app.max-transaction-amount-minor`, or the resulting wallet balance would exceed the signed 64-bit range |
 | 401 | `INVALID_API_KEY` | Missing, malformed, or unrecognised API key |
 | 403 | `FORBIDDEN` | Authenticated user does not own the resource |
 | 404 | `WALLET_NOT_FOUND` | Wallet UUID or currency wallet not found |
@@ -54,9 +54,12 @@ All error responses use this envelope — no exceptions:
 | 409 | `IDEMPOTENCY_CONFLICT` | Same `Idempotency-Key` with different request data |
 | 409 | `TRANSFER_NOT_REVERSIBLE` | Transfer already reversed or not eligible |
 | 409 | `INSUFFICIENT_FUNDS` | Source wallet balance < `amountMinor` |
+| 429 | `RATE_LIMIT_EXCEEDED` | In-memory rate limit or failed-authentication throttle exceeded; `Retry-After` header set (SRS change record CR-2) |
 | 503 | `SERVICE_UNAVAILABLE` | SQLite write lock exhausted after retries |
 
 ---
+
+> **Amendment (2026-11-28, final audit pass):** `amountMinor` must be a JSON integer. A non-integer JSON number such as `10.5`, or any other body Jackson cannot bind, is rejected before service logic (`StrictJsonNumbersConfig` disables Jackson `ACCEPT_FLOAT_AS_INT`, otherwise `10.5` would be truncated to `10`) with `400 VALIDATION_ERROR` ("Malformed or incomplete request."); `INVALID_AMOUNT` is reserved for well-formed integers that fail business limits. Reconciliation totals are exact integers that may exceed the signed 64-bit range (`docs/srs-change-record.md`, CR-3).
 
 ### Endpoints and shapes
 

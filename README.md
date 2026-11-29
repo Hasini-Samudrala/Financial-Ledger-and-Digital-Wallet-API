@@ -170,16 +170,16 @@ curl -s http://localhost:8080/admin/reconciliation -H "X-Admin-API-Key: local-de
 
 ## Running Tests
 
-Tests run against an isolated test database (`./target/test-data/test_ledger.db` and `@TempDir` databases configured in `src/test/resources/application.properties`):
+Tests run against an isolated test database (`./target/test-data/test_ledger.db`, plus `@TempDir` databases in some classes). `src/test/resources/application.properties` intentionally shadows `src/main/resources/application.properties` on the test classpath: it supplies the database URL, a test-only admin key and a test-only HMAC secret, so tests never touch `./data/financial_ledger.db` and do **not** read `ADMIN_API_KEY` / `LEDGER_HMAC_SECRET` from the environment (those variables, also set in CI, apply to running the application, not to the JUnit tests). The main `application.properties` is therefore not exercised by the test suite.
 
 ```powershell
 .\mvnw.cmd test
 ```
 
-If running in an offline or sandboxed Windows environment:
+On Linux/macOS:
 
-```powershell
-.\mvnw.cmd -o "-Daether.syncContext.named.factory=noop" "-DargLine=-javaagent:C:\Users\hasin\.m2\repository\net\bytebuddy\byte-buddy-agent\1.18.15\byte-buddy-agent-1.18.15.jar" test
+```bash
+./mvnw test
 ```
 
 ---
@@ -212,4 +212,7 @@ If running in an offline or sandboxed Windows environment:
 - **No cross-currency conversion:** Transfers require identical source and destination currencies.
 - **Full reversals only:** Partial reversals are not supported (`FR-4.6`).
 - **Single-node SQLite:** Suitable for local/single-instance deployment; a locally stored checkpoint cannot detect a full-file rollback if an attacker replaces the entire SQLite file with an older valid snapshot without an externally retained checkpoint.
+- **In-memory rate limiting & max transaction cap:** Configured via `app.rate-limit.*` and `app.max-transaction-amount-minor` in `application.properties`. The in-memory rate limiter resets on application restart and is not shared across horizontally scaled instances.
+- **Exact reconciliation totals:** Each wallet balance is a signed 64-bit integer, but the sum of many entries (for example the system funding account) can exceed that range. `GET /admin/reconciliation` computes totals exactly by accumulating individual ledger rows with Java `BigInteger` (no floating point, no SQLite `SUM`), so the result is not limited by 64-bit range, and returns them as plain JSON integers that may exceed 2^63-1 (SRS change record CR-3).
+- **SRS change record:** Accepted deviations from SRS v1.3 (username wallet route, HTTP 429 rate limiting, exact aggregate totals) are recorded in [docs/srs-change-record.md](docs/srs-change-record.md).
 - **Deferred items:** `TBD-04` (idempotency record retention policy) and `TBD-07` (demo-funding limits / test-data reset) remain deferred.

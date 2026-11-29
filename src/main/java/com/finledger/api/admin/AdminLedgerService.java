@@ -4,6 +4,7 @@ import com.finledger.api.db.SqliteTransactionExecutor;
 import com.finledger.api.ledger.LedgerHashChainService;
 import org.springframework.stereotype.Service;
 
+import java.math.BigInteger;
 import java.security.MessageDigest;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -33,10 +34,14 @@ public class AdminLedgerService {
     ) {
     }
 
+    /**
+     * Aggregate totals are exact {@link BigInteger} values because the sum of many valid
+     * 64-bit entries can exceed {@code Long.MAX_VALUE}. They serialize as plain JSON integers.
+     */
     public record CurrencyTotal(
             String currencyCode,
-            long totalDebitsMinor,
-            long totalCreditsMinor,
+            BigInteger totalDebitsMinor,
+            BigInteger totalCreditsMinor,
             boolean balanced
     ) {
     }
@@ -44,8 +49,8 @@ public class AdminLedgerService {
     public record UnbalancedTransaction(
             String transactionId,
             String currencyCode,
-            long totalDebitsMinor,
-            long totalCreditsMinor
+            BigInteger totalDebitsMinor,
+            BigInteger totalCreditsMinor
     ) {
     }
 
@@ -54,8 +59,8 @@ public class AdminLedgerService {
             String userId,
             String currencyCode,
             long storedBalanceMinor,
-            long ledgerBalanceMinor,
-            long differenceMinor
+            BigInteger ledgerBalanceMinor,
+            BigInteger differenceMinor
     ) {
     }
 
@@ -196,6 +201,12 @@ public class AdminLedgerService {
         }
     }
 
+    /**
+     * Read-only. Every aggregate is accumulated in Java with {@link BigInteger} from the individual
+     * ledger rows, so no SQLite {@code SUM()} (which raises "integer overflow" beyond the signed
+     * 64-bit range) and no floating point is involved. Totals are exact for any number of entries;
+     * the only practical bound is memory/time of a full ledger scan.
+     */
     public ReconciliationReport reconcile() {
         return txExecutor.executeReadTransaction(conn -> {
             List<CurrencyTotal> currencyTotals = readCurrencyTotals(conn);
@@ -210,30 +221,50 @@ public class AdminLedgerService {
                            w.user_id,
                            w.currency_code,
                            w.stored_balance_minor,
-                           COALESCE(SUM(le.credit_minor - le.debit_minor), 0) AS ledger_balance_minor
+                           le.debit_minor,
+                           le.credit_minor
                     FROM wallets w
                     LEFT JOIN ledger_accounts la ON la.wallet_id = w.wallet_id
                     LEFT JOIN ledger_entries le ON le.account_id = la.account_id
-                    GROUP BY w.wallet_id, w.user_id, w.currency_code, w.stored_balance_minor
                     ORDER BY w.wallet_id ASC
                     """;
             try (PreparedStatement ps = conn.prepareStatement(walletSql);
                  ResultSet rs = ps.executeQuery()) {
+                String walletId = null;
+                String userId = null;
+                String currency = null;
+                long stored = 0;
+                BigInteger derived = BigInteger.ZERO;
                 while (rs.next()) {
+                    String rowWallet = rs.getString("wallet_id");
+                    if (!rowWallet.equals(walletId)) {
+                        if (walletId != null) {
+                            walletCount++;
+                            if (derived.equals(BigInteger.valueOf(stored))) {
+                                matchedCount++;
+                            } else {
+                                discrepancies.add(new WalletDiscrepancy(walletId, userId, currency, stored,
+                                        derived, BigInteger.valueOf(stored).subtract(derived)));
+                            }
+                        }
+                        walletId = rowWallet;
+                        userId = rs.getString("user_id");
+                        currency = rs.getString("currency_code");
+                        stored = rs.getLong("stored_balance_minor");
+                        derived = BigInteger.ZERO;
+                    }
+                    long debit = rs.getLong("debit_minor");
+                    long credit = rs.getLong("credit_minor");
+                    // LEFT JOIN rows without entries yield NULL (read as 0), contributing nothing.
+                    derived = derived.add(BigInteger.valueOf(credit)).subtract(BigInteger.valueOf(debit));
+                }
+                if (walletId != null) {
                     walletCount++;
-                    long stored = rs.getLong("stored_balance_minor");
-                    long derived = rs.getLong("ledger_balance_minor");
-                    long diff = stored - derived;
-                    if (diff == 0) {
+                    if (derived.equals(BigInteger.valueOf(stored))) {
                         matchedCount++;
                     } else {
-                        discrepancies.add(new WalletDiscrepancy(
-                                rs.getString("wallet_id"),
-                                rs.getString("user_id"),
-                                rs.getString("currency_code"),
-                                stored,
-                                derived,
-                                diff));
+                        discrepancies.add(new WalletDiscrepancy(walletId, userId, currency, stored,
+                                derived, BigInteger.valueOf(stored).subtract(derived)));
                     }
                 }
             }
@@ -254,24 +285,31 @@ public class AdminLedgerService {
 
     private static List<CurrencyTotal> readCurrencyTotals(Connection conn) throws SQLException {
         String sql = """
-                SELECT currency_code,
-                       COALESCE(SUM(debit_minor), 0) AS total_debits,
-                       COALESCE(SUM(credit_minor), 0) AS total_credits
+                SELECT currency_code, debit_minor, credit_minor
                 FROM ledger_entries
-                GROUP BY currency_code
                 ORDER BY currency_code ASC
                 """;
         List<CurrencyTotal> totals = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
+            String currency = null;
+            BigInteger debits = BigInteger.ZERO;
+            BigInteger credits = BigInteger.ZERO;
             while (rs.next()) {
-                long debits = rs.getLong("total_debits");
-                long credits = rs.getLong("total_credits");
-                totals.add(new CurrencyTotal(
-                        rs.getString("currency_code"),
-                        debits,
-                        credits,
-                        debits == credits));
+                String rowCurrency = rs.getString("currency_code");
+                if (!rowCurrency.equals(currency)) {
+                    if (currency != null) {
+                        totals.add(new CurrencyTotal(currency, debits, credits, debits.equals(credits)));
+                    }
+                    currency = rowCurrency;
+                    debits = BigInteger.ZERO;
+                    credits = BigInteger.ZERO;
+                }
+                debits = debits.add(BigInteger.valueOf(rs.getLong("debit_minor")));
+                credits = credits.add(BigInteger.valueOf(rs.getLong("credit_minor")));
+            }
+            if (currency != null) {
+                totals.add(new CurrencyTotal(currency, debits, credits, debits.equals(credits)));
             }
         }
         return totals;
@@ -279,24 +317,34 @@ public class AdminLedgerService {
 
     private static List<UnbalancedTransaction> readUnbalancedTransactions(Connection conn) throws SQLException {
         String sql = """
-                SELECT transaction_id,
-                       currency_code,
-                       SUM(debit_minor) AS total_debits,
-                       SUM(credit_minor) AS total_credits
+                SELECT transaction_id, currency_code, debit_minor, credit_minor
                 FROM ledger_entries
-                GROUP BY transaction_id, currency_code
-                HAVING SUM(debit_minor) <> SUM(credit_minor)
-                ORDER BY transaction_id ASC
+                ORDER BY transaction_id ASC, currency_code ASC
                 """;
         List<UnbalancedTransaction> list = new ArrayList<>();
         try (PreparedStatement ps = conn.prepareStatement(sql);
              ResultSet rs = ps.executeQuery()) {
+            String txId = null;
+            String currency = null;
+            BigInteger debits = BigInteger.ZERO;
+            BigInteger credits = BigInteger.ZERO;
             while (rs.next()) {
-                list.add(new UnbalancedTransaction(
-                        rs.getString("transaction_id"),
-                        rs.getString("currency_code"),
-                        rs.getLong("total_debits"),
-                        rs.getLong("total_credits")));
+                String rowTx = rs.getString("transaction_id");
+                String rowCurrency = rs.getString("currency_code");
+                if (!rowTx.equals(txId) || !rowCurrency.equals(currency)) {
+                    if (txId != null && !debits.equals(credits)) {
+                        list.add(new UnbalancedTransaction(txId, currency, debits, credits));
+                    }
+                    txId = rowTx;
+                    currency = rowCurrency;
+                    debits = BigInteger.ZERO;
+                    credits = BigInteger.ZERO;
+                }
+                debits = debits.add(BigInteger.valueOf(rs.getLong("debit_minor")));
+                credits = credits.add(BigInteger.valueOf(rs.getLong("credit_minor")));
+            }
+            if (txId != null && !debits.equals(credits)) {
+                list.add(new UnbalancedTransaction(txId, currency, debits, credits));
             }
         }
         return list;
