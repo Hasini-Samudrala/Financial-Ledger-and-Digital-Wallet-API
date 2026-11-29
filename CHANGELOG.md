@@ -1,9 +1,9 @@
 # Changelog
 
 All notable local milestones for the **Financial Ledger & Digital Wallet API** are documented below.
-Git repository history includes merged pull requests `#1` through `#25` on `main`. No release version or Git release tag has been created yet; final Stage 4 review, live demonstrations, and PR/CI verification for the latest hardening changes remain pending.
+Git repository history includes merged pull requests `#1` through `#25` on `main`. Proposed `v1.0.0` release notes below are based strictly on locally verified work; no Git commit or release tag has been created yet pending final team/GitHub review.
 
-## Unreleased
+## [1.0.0] - Proposed Release (Local Stage 4 Verified: 2026-11-29)
 
 ### Added
 - **Foundation & Database:** SQLite WAL-mode initialization (`schema.sql`), `PRAGMA foreign_keys = ON`, `synchronous = FULL`, `busy_timeout = 5000`, auto-created `SYSTEM_FUNDING_INR` / `SYSTEM_FUNDING_USD` accounts, genesis `integrity_checkpoints` row, and explicit `BEGIN IMMEDIATE` transaction executor with bounded `SQLITE_BUSY` retry (`503 Retry-After: 1`).
@@ -27,9 +27,9 @@ Git repository history includes merged pull requests `#1` through `#25` on `main
 - Updated `docs/architecture.md`, `README.md`, and `pom.xml` metadata to match the actual codebase and portable build instructions.
 
 ### Test status
-- Last recorded run: 41 JUnit tests, 0 failures, 0 errors, 0 skipped (surefire reports, 2026-11-28). The final audit pass adds 2 tests that have not yet been run (43 expected).
+- Stage 4 verified run (2026-11-29): **43 JUnit tests, 0 failures, 0 errors, 0 skipped** (`.\mvnw.cmd clean test` on Java 21.0.7), `python .github/scripts/ci_checks.py` (`PASSED`), `.\mvnw.cmd clean package -DskipTests` (`BUILD SUCCESS`), plus live `local-check`, full functional demonstration, 14-step `simulate-transfer`, and `brain-query` on disposable SQLite databases.
 
 ### Pending
-- Pull request review and GitHub Actions CI run for the latest local hardening and SDLC completion changes.
-- Linking GitHub Issues in `docs/traceability-matrix.md` (if tracked by the team).
-- Stage 4 live client demonstration, live `local-check` and `brain-query` runs, combined 14-step `simulate-transfer` execution, requirement walkthrough, and final release tagging.
+- Pull request review and GitHub Actions CI run for the latest local hardening and Stage 4 review documentation changes.
+- Linking GitHub Issues in `docs/traceability-matrix.md` (if tracked by the team) and regenerating the SRS PDF with `docs/srs-change-record.md`.
+- Creating the `v1.0.0` Git release tag after team sign-off.
