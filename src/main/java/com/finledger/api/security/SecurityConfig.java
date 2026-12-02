@@ -2,6 +2,7 @@ package com.finledger.api.security;
 
 import tools.jackson.databind.ObjectMapper;
 import com.finledger.api.exception.GlobalExceptionHandler;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -19,6 +20,23 @@ import org.springframework.security.web.authentication.UsernamePasswordAuthentic
  */
 @Configuration
 public class SecurityConfig {
+
+    public static final String[] STATIC_UI_PATHS = {
+            "/", "/index.html", "/styles.css", "/app.js", "/favicon.ico"
+    };
+
+    public static boolean isStaticUiGet(HttpServletRequest request) {
+        if (!HttpMethod.GET.matches(request.getMethod())) {
+            return false;
+        }
+        String path = request.getRequestURI();
+        for (String allowed : STATIC_UI_PATHS) {
+            if (allowed.equals(path)) {
+                return true;
+            }
+        }
+        return false;
+    }
 
     @Bean
     public SecurityFilterChain securityFilterChain(
@@ -41,6 +59,7 @@ public class SecurityConfig {
                 }))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/health").permitAll()
+                        .requestMatchers(HttpMethod.GET, STATIC_UI_PATHS).permitAll()
                         .requestMatchers(HttpMethod.POST, "/users").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())

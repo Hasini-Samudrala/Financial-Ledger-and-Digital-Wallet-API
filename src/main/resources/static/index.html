@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Financial Ledger &amp; Digital Wallet — Console</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%230f172a'/%3E%3Ctext x='16' y='21' font-family='sans-serif' font-size='14' font-weight='bold' fill='%2338bdf8' text-anchor='middle'%3EFL%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar Navigation -->
+    <aside class="sidebar" aria-label="Primary navigation">
+      <div class="brand">
+        <div class="brand-mark">FL</div>
+        <div>
+          <div class="brand-title">Financial Ledger</div>
+          <div class="brand-sub">Digital Wallet Console</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="nav-list">
+        <button type="button" class="nav-btn active" data-section="dashboard">
+          <span class="nav-dot"></span>
+          Dashboard
+        </button>
+        <button type="button" class="nav-btn" data-section="operations">
+          <span class="nav-dot"></span>
+          Wallet Operations
+        </button>
+        <button type="button" class="nav-btn" data-section="concurrency">
+          <span class="nav-dot"></span>
+          Concurrency Testing
+          <span class="nav-pill">LAB</span>
+        </button>
+        <button type="button" class="nav-btn" data-section="ledger">
+          <span class="nav-dot"></span>
+          Ledger &amp; Verification
+        </button>
+      </nav>
+
+      <!-- In-Memory Session Credentials Panel -->
+      <section class="session-panel" aria-label="Session credentials">
+        <div class="session-header">
+          <h2>Session Keys (In-Memory)</h2>
+          <button type="button" class="btn-link" id="btn-clear-session" title="Clear all keys from browser memory">Clear</button>
+        </div>
+        <p class="hint-text">Keys stay in browser memory only and are never saved to disk or localStorage.</p>
+
+        <div class="field-group">
+          <label for="session-user-select">Quick-Switch Session User</label>
+          <select id="session-user-select">
+            <option value="">-- Enter manually or register --</option>
+          </select>
+        </div>
+
+        <div class="field-group">
+          <label for="active-username">Active Username</label>
+          <input type="text" id="active-username" placeholder="e.g. alice_01" autocomplete="off" />
+        </div>
+
+        <div class="field-group">
+          <label for="active-user-key">X-User-API-Key</label>
+          <div class="input-with-toggle">
+            <input type="password" id="active-user-key" placeholder="flw_&lt;userId&gt;.&lt;secret&gt;" autocomplete="off" />
+            <button type="button" class="btn-toggle-vis" data-target="active-user-key">Show</button>
+          </div>
+        </div>
+
+        <div class="field-group">
+          <label for="admin-api-key">X-Admin-API-Key (for Funding &amp; Audit)</label>
+          <div class="input-with-toggle">
+            <input type="password" id="admin-api-key" placeholder="Enter runtime ADMIN_API_KEY" autocomplete="off" />
+            <button type="button" class="btn-toggle-vis" data-target="admin-api-key">Show</button>
+          </div>
+        </div>
+
+        <div class="session-wallets-box">
+          <div class="session-wallets-title">Known Session Wallets (<span id="session-wallet-count">0</span>)</div>
+          <ul id="session-wallet-list" class="session-wallet-list">
+            <li class="muted">No wallets loaded yet.</li>
+          </ul>
+        </div>
+      </section>
+    </aside>
+
+    <!-- Main Content -->
+    <div class="main-area">
+      <header class="topbar">
+        <div>
+          <h1 id="page-title">Dashboard</h1>
+          <p class="topbar-sub">Connected directly to Spring Boot REST API &amp; SQLite ledger</p>
+        </div>
+        <div class="topbar-status">
+          <div class="status-chip" id="health-chip">
+            <span class="status-indicator unknown" id="health-dot"></span>
+            <span>API: <strong id="health-text">Checking...</strong></span>
+            <button type="button" class="btn-xs" id="btn-check-health">Refresh</button>
+          </div>
+          <div class="status-chip" id="user-chip">
+            User: <strong id="active-user-badge">None</strong>
+          </div>
+          <div class="status-chip" id="admin-chip">
+            Admin Key: <strong id="admin-key-badge">Not Set</strong>
+          </div>
+        </div>
+      </header>
+
+      <div class="safety-banner" role="note">
+        <strong>Demo &amp; Safety Notice:</strong> This is a simulated digital wallet — no real money is handled. Use a disposable SQLite database for demos and concurrency testing. Ledger entries are append-only and immutable.
+      </div>
+
+      <!-- Global Toast / Alert Area -->
+      <div id="global-alert" class="alert hidden" role="status" aria-live="polite"></div>
+
+      <!-- SECTION A: DASHBOARD -->
+      <main class="content">
+        <section id="section-dashboard" class="view-section active">
+          <div class="section-actions-bar">
+            <h2>Account Overview</h2>
+            <button type="button" class="btn btn-primary" id="btn-refresh-dashboard">Refresh Active User Wallets</button>
+          </div>
+
+          <div class="grid-3">
+            <article class="card metric-card">
+              <div class="card-label">INR Wallet Balance</div>
+              <div class="metric-value" id="dash-inr-balance">--</div>
+              <div class="metric-sub" id="dash-inr-meta">Lookup or create an INR wallet for active user</div>
+            </article>
+            <article class="card metric-card">
+              <div class="card-label">USD Wallet Balance</div>
+              <div class="metric-value" id="dash-usd-balance">--</div>
+              <div class="metric-sub" id="dash-usd-meta">Lookup or create a USD wallet for active user</div>
+            </article>
+            <article class="card metric-card">
+              <div class="card-label">Session Transaction Summary</div>
+              <div class="metric-value" id="dash-tx-count">0</div>
+              <div class="metric-sub" id="dash-tx-meta">0 completed · 0 reversed · 0 replayed</div>
+            </article>
+          </div>
+
+          <div class="grid-2">
+            <article class="card">
+              <div class="card-header">
+                <h3>Quick Navigation</h3>
+              </div>
+              <div class="quick-nav-grid">
+                <button type="button" class="quick-card" data-goto="operations">
+                  <strong>Register &amp; Fund Wallets</strong>
+                  <span>Create users, open INR/USD wallets, or apply admin funding.</span>
+                </button>
+                <button type="button" class="quick-card" data-goto="operations">
+                  <strong>Send &amp; Reverse Transfers</strong>
+                  <span>Execute idempotent transfers or compensating reversals.</span>
+                </button>
+                <button type="button" class="quick-card highlight" data-goto="concurrency">
+                  <strong>Concurrency Testing Lab</strong>
+                  <span>Test same-key idempotency and overdraft race conditions with Promise.all.</span>
+                </button>
+                <button type="button" class="quick-card" data-goto="ledger">
+                  <strong>Ledger &amp; Audit Verification</strong>
+                  <span>Inspect paginated entries, SHA-256 chain integrity, and reconciliation.</span>
+                </button>
+              </div>
+            </article>
+
+            <article class="card">
+              <div class="card-header">
+                <h3>Wallet Ledger Summary</h3>
+                <button type="button" class="btn btn-sm" id="btn-dash-load-ledger">Fetch Summary</button>
+              </div>
+              <div class="field-group">
+                <label for="dash-ledger-wallet-select">Select Wallet</label>
+                <select id="dash-ledger-wallet-select" class="wallet-select">
+                  <option value="">-- Select or enter wallet in Operations --</option>
+                </select>
+              </div>
+              <div id="dash-ledger-summary" class="summary-kv">
+                <p class="muted">Select a wallet and click "Fetch Summary" to read its ledger entries via <code>GET /wallets/{walletId}/ledger-entries</code>.</p>
+              </div>
+            </article>
+          </div>
+
+          <article class="card">
+            <div class="card-header">
+              <h3>Recent Transfers (Current Session)</h3>
+              <span class="muted">Live transfers executed in this browser session</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Transfer ID</th>
+                    <th>Source &rarr; Destination</th>
+                    <th>Currency</th>
+                    <th>Amount (Minor)</th>
+                    <th>Status</th>
+                    <th>Replay</th>
+                    <th>Created At</th>
+                  </tr>
+                </thead>
+                <tbody id="dash-recent-transfers">
+                  <tr><td colspan="7" class="muted center">No transfers recorded in this session yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION B: WALLET OPERATIONS -->
+        <section id="section-operations" class="view-section">
+          <div class="grid-2">
+            <!-- 1. User Registration -->
+            <article class="card">
+              <div class="card-header">
+                <h3>1. Register User</h3>
+                <span class="endpoint-tag">POST /users</span>
+              </div>
+              <form id="form-register-user">
+                <div class="field-group">
+                  <label for="reg-username">Username (3–20 chars: letters, digits, <code>_</code>)</label>
+                  <input type="text" id="reg-username" required pattern="[A-Za-z0-9_]{3,20}" placeholder="e.g. alice_01" />
+                </div>
+                <div class="checkbox-row">
+                  <input type="checkbox" id="reg-set-active" checked />
+                  <label for="reg-set-active">Set as active session user after registration</label>
+                </div>
+                <button type="submit" class="btn btn-primary">Register User</button>
+              </form>
+              <div id="reg-result" class="result-box hidden"></div>
+            </article>
+
+            <!-- 2. Wallet Creation -->
+            <article class="card">
+              <div class="card-header">
+                <h3>2. Create Wallet</h3>
+                <span class="endpoint-tag">POST /users/{username}/wallets</span>
+              </div>
+              <form id="form-create-wallet">
+                <div class="field-group">
+                  <label for="cw-username">Username (must match active X-User-API-Key)</label>
+                  <input type="text" id="cw-username" placeholder="Uses active username if blank" />
+                </div>
+                <div class="field-group">
+                  <label for="cw-currency">Currency Code</label>
+                  <select id="cw-currency">
+                    <option value="INR">INR (Indian Rupee — paise)</option>
+                    <option value="USD">USD (US Dollar — cents)</option>
+                  </select>
+                </div>
+                <button type="submit" class="btn btn-primary">Create Wallet (Balance 0)</button>
+              </form>
+            </article>
+
+            <!-- 3. Admin Wallet Funding -->
+            <article class="card">
+              <div class="card-header">
+                <h3>3. Admin Wallet Funding</h3>
+                <span class="endpoint-tag">POST /admin/funding</span>
+              </div>
+              <div class="warning-inline">
+                Requires <code>X-Admin-API-Key</code>. Creates an immutable double-entry <code>FUNDING</code> transaction from the system funding account.
+              </div>
+              <form id="form-fund-wallet">
+                <div class="field-group">
+                  <label for="fund-wallet-select">Target Wallet (Session or Custom UUID)</label>
+                  <select id="fund-wallet-select" class="wallet-select">
+                    <option value="">-- Enter UUID manually below --</option>
+                  </select>
+                </div>
+                <div class="field-group">
+                  <label for="fund-wallet-id">Wallet UUID</label>
+                  <input type="text" id="fund-wallet-id" required placeholder="xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx" />
+                </div>
+                <div class="grid-2-tight">
+                  <div class="field-group">
+                    <label for="fund-currency">Currency</label>
+                    <select id="fund-currency">
+                      <option value="INR">INR</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="fund-amount">Amount (minor units)</label>
+                    <input type="number" id="fund-amount" min="1" step="1" required value="50000" />
+                    <span class="amount-preview" id="fund-amount-preview">= ₹500.00</span>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-warning">Fund Wallet (Requires Confirmation)</button>
+              </form>
+            </article>
+
+            <!-- 4. Balance Checking -->
+            <article class="card">
+              <div class="card-header">
+                <h3>4. Check Wallet Balance</h3>
+                <span class="endpoint-tag">GET /wallets/{id} &amp; /users/{u}/wallets/{c}</span>
+              </div>
+              <form id="form-check-balance-user" class="sub-form">
+                <div class="grid-2-tight">
+                  <div class="field-group">
+                    <label for="bal-username">Username</label>
+                    <input type="text" id="bal-username" placeholder="Active username" />
+                  </div>
+                  <div class="field-group">
+                    <label for="bal-currency">Currency</label>
+                    <select id="bal-currency">
+                      <option value="INR">INR</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                </div>
+                <button type="submit" class="btn btn-secondary">Lookup by Username &amp; Currency</button>
+              </form>
+              <hr class="divider" />
+              <form id="form-check-balance-id" class="sub-form">
+                <div class="field-group">
+                  <label for="bal-wallet-id">Or Lookup by Wallet UUID</label>
+                  <input type="text" id="bal-wallet-id" placeholder="Wallet UUID" />
+                </div>
+                <button type="submit" class="btn btn-secondary">Lookup by Wallet ID</button>
+              </form>
+              <div id="balance-lookup-result" class="result-box hidden"></div>
+            </article>
+          </div>
+
+          <div class="grid-2">
+            <!-- 5. Money Transfer -->
+            <article class="card">
+              <div class="card-header">
+                <h3>5. Money Transfer</h3>
+                <span class="endpoint-tag">POST /transfers</span>
+              </div>
+              <div class="warning-inline">
+                Debits source wallet and credits destination wallet inside a <code>BEGIN IMMEDIATE</code> SQLite transaction. Requires the source owner's <code>X-User-API-Key</code> and an <code>Idempotency-Key</code>.
+              </div>
+              <form id="form-transfer">
+                <div class="grid-2-tight">
+                  <div class="field-group">
+                    <label for="tx-src-select">Source Wallet</label>
+                    <select id="tx-src-select" class="wallet-select">
+                      <option value="">-- Enter UUID below --</option>
+                    </select>
+                    <input type="text" id="tx-src-id" required placeholder="Source Wallet UUID" />
+                  </div>
+                  <div class="field-group">
+                    <label for="tx-dst-select">Destination Wallet</label>
+                    <select id="tx-dst-select" class="wallet-select">
+                      <option value="">-- Enter UUID below --</option>
+                    </select>
+                    <input type="text" id="tx-dst-id" required placeholder="Destination Wallet UUID" />
+                  </div>
+                </div>
+
+                <div class="grid-2-tight">
+                  <div class="field-group">
+                    <label for="tx-currency">Currency</label>
+                    <select id="tx-currency">
+                      <option value="INR">INR</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="tx-amount">Amount (minor units)</label>
+                    <input type="number" id="tx-amount" min="1" step="1" required value="10000" />
+                    <span class="amount-preview" id="tx-amount-preview">= ₹100.00</span>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label for="tx-idempotency-key">Idempotency-Key (1–64 printable ASCII chars)</label>
+                  <div class="input-with-btn">
+                    <input type="text" id="tx-idempotency-key" required maxlength="64" placeholder="e.g. tx-1001" />
+                    <button type="button" class="btn btn-sm" id="btn-gen-tx-key">Generate</button>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary">Execute Transfer (Requires Confirmation)</button>
+              </form>
+            </article>
+
+            <!-- 6. Transfer Lookup & Reversal -->
+            <article class="card">
+              <div class="card-header">
+                <h3>6. Inspect or Reverse Transfer</h3>
+                <span class="endpoint-tag">GET / POST /transfers/{id}/reversal</span>
+              </div>
+              <form id="form-transfer-lookup">
+                <div class="field-group">
+                  <label for="lookup-transfer-id">Transfer UUID</label>
+                  <input type="text" id="lookup-transfer-id" required placeholder="Transfer UUID" />
+                </div>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-secondary">Get Transfer Details</button>
+                  <button type="button" class="btn btn-danger" id="btn-reverse-transfer">Reverse Transfer</button>
+                </div>
+              </form>
+              <div id="transfer-lookup-result" class="result-box hidden"></div>
+            </article>
+          </div>
+
+          <!-- API Response Inspector -->
+          <article class="card">
+            <div class="card-header">
+              <h3>Latest API Response &amp; Error Inspector</h3>
+              <span id="ops-response-badge" class="badge badge-neutral">Waiting</span>
+            </div>
+            <div id="ops-response-meta" class="response-meta muted">Execute any operation above to inspect raw HTTP status, headers, and JSON body.</div>
+            <pre id="ops-response-body" class="json-pre">{}</pre>
+          </article>
+        </section>
+
+        <!-- SECTION C: CONCURRENCY TESTING -->
+        <section id="section-concurrency" class="view-section">
+          <div class="section-intro card">
+            <h2>Concurrency Testing Lab (Real Parallel HTTP Requests via <code>Promise.all</code>)</h2>
+            <p>
+              Every test below builds real <code>POST /transfers</code> <code>fetch()</code> calls and dispatches them simultaneously using <code>Promise.all</code> against the live Spring Boot + SQLite <code>BEGIN IMMEDIATE</code> backend. Nothing is simulated on the client.
+            </p>
+            <div class="warning-inline">
+              <strong>Rate-Limit &amp; Safety Note:</strong> Backend allows <code>60</code> transfer requests per 60-second window per user (<code>429 RATE_LIMIT_EXCEEDED</code> above 60). Requests use the active <code>X-User-API-Key</code> (which must own the source wallet).
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <!-- Scenario 1: Same Idempotency Key -->
+            <article class="card">
+              <div class="card-header">
+                <h3>Scenario 1: Same Idempotency Key Race</h3>
+                <span class="badge badge-info">Idempotency</span>
+              </div>
+              <p class="card-desc">
+                Sends <strong>N</strong> simultaneous transfers with the <strong>exact same</strong> <code>Idempotency-Key</code>. Expects one <code>201 Created</code> original transfer, <code>N - 1</code> <code>200 OK</code> replays (<code>Idempotent-Replayed: true</code>), identical <code>transferId</code>, and a single balance debit.
+              </p>
+              <form id="form-conc-same-key">
+                <div class="grid-2-tight">
+                  <div class="field-group">
+                    <label for="c1-src-select">Source Wallet</label>
+                    <select id="c1-src-select" class="wallet-select">
+                      <option value="">-- Enter UUID --</option>
+                    </select>
+                    <input type="text" id="c1-src-id" required placeholder="Source Wallet UUID" />
+                  </div>
+                  <div class="field-group">
+                    <label for="c1-dst-select">Destination Wallet</label>
+                    <select id="c1-dst-select" class="wallet-select">
+                      <option value="">-- Enter UUID --</option>
+                    </select>
+                    <input type="text" id="c1-dst-id" required placeholder="Destination Wallet UUID" />
+                  </div>
+                </div>
+
+                <div class="grid-3-tight">
+                  <div class="field-group">
+                    <label for="c1-currency">Currency</label>
+                    <select id="c1-currency">
+                      <option value="INR">INR</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="c1-amount">Amount (minor)</label>
+                    <input type="number" id="c1-amount" min="1" step="1" required value="5000" />
+                  </div>
+                  <div class="field-group">
+                    <label for="c1-count">Requests (N)</label>
+                    <input type="number" id="c1-count" min="2" max="50" step="1" required value="5" />
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label for="c1-key">Shared Idempotency-Key</label>
+                  <div class="input-with-btn">
+                    <input type="text" id="c1-key" required maxlength="64" />
+                    <button type="button" class="btn btn-sm" id="btn-gen-c1-key">New Key</button>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-primary" id="btn-run-c1">
+                  Launch Simultaneous Same-Key Requests
+                </button>
+              </form>
+            </article>
+
+            <!-- Scenario 2: Different Idempotency Keys / Overdraft Race -->
+            <article class="card">
+              <div class="card-header">
+                <h3>Scenario 2: Different Keys / Overdraft Race</h3>
+                <span class="badge badge-warn">Double-Spend / Overdraft</span>
+              </div>
+              <p class="card-desc">
+                Sends <strong>N</strong> simultaneous transfers with <strong>distinct</strong> <code>Idempotency-Key</code> values. When total requested funds exceed the wallet balance, SQLite <code>BEGIN IMMEDIATE</code> must reject excess requests with <code>409 INSUFFICIENT_FUNDS</code> and never allow a negative balance.
+              </p>
+              <form id="form-conc-overdraft">
+                <div class="grid-2-tight">
+                  <div class="field-group">
+                    <label for="c2-src-select">Source Wallet</label>
+                    <select id="c2-src-select" class="wallet-select">
+                      <option value="">-- Enter UUID --</option>
+                    </select>
+                    <input type="text" id="c2-src-id" required placeholder="Source Wallet UUID" />
+                  </div>
+                  <div class="field-group">
+                    <label for="c2-dst-select">Destination Wallet</label>
+                    <select id="c2-dst-select" class="wallet-select">
+                      <option value="">-- Enter UUID --</option>
+                    </select>
+                    <input type="text" id="c2-dst-id" required placeholder="Destination Wallet UUID" />
+                  </div>
+                </div>
+
+                <div class="grid-3-tight">
+                  <div class="field-group">
+                    <label for="c2-currency">Currency</label>
+                    <select id="c2-currency">
+                      <option value="INR">INR</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                  <div class="field-group">
+                    <label for="c2-count">Requests (N)</label>
+                    <input type="number" id="c2-count" min="2" max="50" step="1" required value="5" />
+                  </div>
+                  <div class="field-group">
+                    <label for="c2-amount-mode">Amount Mode</label>
+                    <select id="c2-amount-mode">
+                      <option value="uniform">Uniform Amount</option>
+                      <option value="custom">Custom Per Request</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div class="field-group" id="c2-uniform-group">
+                  <label for="c2-amount">Amount per Request (minor units)</label>
+                  <input type="number" id="c2-amount" min="1" step="1" value="15000" />
+                </div>
+
+                <div class="field-group hidden" id="c2-custom-group">
+                  <label for="c2-custom-amounts">Comma-Separated Amounts (minor units, one per request)</label>
+                  <input type="text" id="c2-custom-amounts" placeholder="e.g. 15000, 15000, 15000, 10000, 5000" />
+                </div>
+
+                <div class="field-group">
+                  <label for="c2-prefix">Idempotency-Key Prefix (unique suffix added per request)</label>
+                  <div class="input-with-btn">
+                    <input type="text" id="c2-prefix" required maxlength="48" />
+                    <button type="button" class="btn btn-sm" id="btn-gen-c2-prefix">New Prefix</button>
+                  </div>
+                </div>
+
+                <button type="submit" class="btn btn-danger" id="btn-run-c2">
+                  Launch Simultaneous Overdraft Race
+                </button>
+              </form>
+            </article>
+          </div>
+
+          <!-- Concurrency Results Panel -->
+          <article class="card" id="concurrency-results-card">
+            <div class="card-header">
+              <div>
+                <h3>Concurrency Test Results</h3>
+                <p class="muted" id="conc-subtitle">Run either concurrency scenario above to see live execution metrics.</p>
+              </div>
+              <span id="conc-verdict-badge" class="badge badge-neutral">NOT RUN</span>
+            </div>
+
+            <div id="conc-loading" class="loading-bar hidden">
+              <span class="spinner"></span> Firing simultaneous HTTP requests via <code>Promise.all</code>...
+            </div>
+
+            <div class="kpi-row">
+              <div class="kpi-box">
+                <div class="kpi-label">Total Requests</div>
+                <div class="kpi-value" id="kpi-total">0</div>
+              </div>
+              <div class="kpi-box kpi-pass">
+                <div class="kpi-label">Successful (201)</div>
+                <div class="kpi-value" id="kpi-success">0</div>
+              </div>
+              <div class="kpi-box kpi-info">
+                <div class="kpi-label">Replayed (200)</div>
+                <div class="kpi-value" id="kpi-replayed">0</div>
+              </div>
+              <div class="kpi-box kpi-fail">
+                <div class="kpi-label">Rejected (4xx/5xx)</div>
+                <div class="kpi-value" id="kpi-rejected">0</div>
+              </div>
+              <div class="kpi-box">
+                <div class="kpi-label">Total Execution Time</div>
+                <div class="kpi-value" id="kpi-duration">--</div>
+              </div>
+            </div>
+
+            <div id="conc-balance-comparison" class="balance-compare hidden"></div>
+            <div id="conc-verdict-detail" class="verdict-detail hidden"></div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Idempotency-Key</th>
+                    <th>Amount (minor)</th>
+                    <th>HTTP Status</th>
+                    <th>Outcome</th>
+                    <th>Idempotent-Replayed</th>
+                    <th>Transfer ID / Error Code</th>
+                    <th>Time (ms)</th>
+                    <th>Response Message / Payload</th>
+                  </tr>
+                </thead>
+                <tbody id="conc-results-tbody">
+                  <tr><td colspan="9" class="muted center">No concurrency test executed yet.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- SECTION D: LEDGER AND VERIFICATION -->
+        <section id="section-ledger" class="view-section">
+          <!-- Wallet Ledger Entries -->
+          <article class="card">
+            <div class="card-header">
+              <h3>Wallet Ledger Entries</h3>
+              <span class="endpoint-tag">GET /wallets/{walletId}/ledger-entries</span>
+            </div>
+            <form id="form-ledger-history" class="inline-form">
+              <div class="field-group grow">
+                <label for="ledger-wallet-select">Select Session Wallet</label>
+                <select id="ledger-wallet-select" class="wallet-select">
+                  <option value="">-- Enter UUID --</option>
+                </select>
+              </div>
+              <div class="field-group grow">
+                <label for="ledger-wallet-id">Wallet UUID</label>
+                <input type="text" id="ledger-wallet-id" required placeholder="Wallet UUID" />
+              </div>
+              <div class="field-group small">
+                <label for="ledger-cursor">Cursor (seq &gt;)</label>
+                <input type="number" id="ledger-cursor" min="0" value="0" />
+              </div>
+              <div class="field-group small">
+                <label for="ledger-limit">Limit (1–100)</label>
+                <input type="number" id="ledger-limit" min="1" max="100" value="20" />
+              </div>
+              <div class="field-group btn-align">
+                <button type="submit" class="btn btn-primary">Fetch Entries</button>
+              </div>
+            </form>
+
+            <div class="ledger-meta-row">
+              <span id="ledger-page-info" class="muted">Enter a wallet ID (owned by active X-User-API-Key) and click Fetch Entries.</span>
+              <button type="button" class="btn btn-sm hidden" id="btn-ledger-next-page">Next Page</button>
+            </div>
+
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Seq #</th>
+                    <th>Entry ID</th>
+                    <th>Transaction ID</th>
+                    <th>Currency</th>
+                    <th>Debit (minor)</th>
+                    <th>Credit (minor)</th>
+                    <th>Created At</th>
+                  </tr>
+                </thead>
+                <tbody id="ledger-entries-tbody">
+                  <tr><td colspan="7" class="muted center">No ledger entries loaded.</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </article>
+
+          <div class="grid-2">
+            <!-- Ledger Integrity Verification -->
+            <article class="card">
+              <div class="card-header">
+                <h3>Ledger Integrity Verification</h3>
+                <span class="endpoint-tag">GET /admin/ledger-integrity</span>
+              </div>
+              <p class="card-desc">Verifies sequence continuity, SHA-256 hash chain linkage, and the HMAC-SHA-256 checkpoint inside a consistent <code>BEGIN DEFERRED</code> snapshot. Requires <code>X-Admin-API-Key</code>.</p>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btn-verify-integrity">Run Integrity Check</button>
+                <span id="integrity-badge" class="badge badge-neutral">NOT CHECKED</span>
+              </div>
+              <div id="integrity-summary" class="summary-kv"></div>
+              <pre id="integrity-raw" class="json-pre hidden"></pre>
+            </article>
+
+            <!-- Reconciliation -->
+            <article class="card">
+              <div class="card-header">
+                <h3>Double-Entry Reconciliation</h3>
+                <span class="endpoint-tag">GET /admin/reconciliation</span>
+              </div>
+              <p class="card-desc">Reconciles per-currency debit/credit totals, transaction balance invariants, and stored vs. ledger-derived wallet balances. Requires <code>X-Admin-API-Key</code>.</p>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btn-run-reconciliation">Run Reconciliation</button>
+                <span id="reconciliation-badge" class="badge badge-neutral">NOT CHECKED</span>
+              </div>
+              <div id="reconciliation-summary" class="summary-kv"></div>
+              <pre id="reconciliation-raw" class="json-pre hidden"></pre>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- Confirmation Modal -->
+  <div id="confirm-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="confirm-title">
+    <div class="modal-card">
+      <h3 id="confirm-title">Confirm Financial Operation</h3>
+      <p id="confirm-message" class="modal-body"></p>
+      <div class="warning-inline">
+        This sends real request(s) to the backend and persists immutable ledger entries in the active SQLite database.
+      </div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn-secondary" id="btn-confirm-cancel">Cancel</button>
+        <button type="button" class="btn btn-primary" id="btn-confirm-ok">Confirm &amp; Execute</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

@@ -58,7 +58,22 @@ from the **Implementation Milestones** (from `docs/development-plan.md`).
 
 ---
 
-## Part 2 — Implementation Milestone Notes (`docs/development-plan.md`)
+## Part 3 — Final Submission Alignment Update (2026-12-02)
+
+This section resolves earlier pre-run notes in Parts 1–2 (such as the 2026-11-28 `41/43` interim count and pending Stage 2/3 file paths) against the final verified repository state on **2026-12-02**:
+
+- **Stage 2 (Design) Status — Complete (Local):**
+  - `docs/architecture.md` now includes the verified **UML Component Diagram**, **UML Class Diagram**, **ER Diagram** (matching `schema.sql`), and sequence diagrams.
+  - All 6 ADRs (`ADR-001` through `ADR-006`) are `Accepted`, aligned with implementation, and cite distilled `brain/resources/` notes.
+  - Required root skills (`skills/brain/brain-refine/SKILL.md`, `skills/brain/brain-query/SKILL.md`, `skills/local-check/SKILL.md`) are present alongside `brain/skills/`, with valid frontmatter and `SB-3` citations.
+- **Stage 3 (Testing & CI) Status — Complete Locally (GitHub Cloud CI Run Pending Push):**
+  - All **43/43 JUnit tests** across 10 test classes pass (`0` failures, `0` errors, `0` skipped) on an isolated SQLite configuration (`src/test/resources/application.properties` + `@TempDir`), directly verifying `DEF-11`–`DEF-15`.
+  - `.\mvnw.cmd -X compile` verified `compilerArgs = [-Xlint:unchecked, -Xlint:deprecation]` (`DEF-14`).
+  - `.\mvnw.cmd package -DskipTests` built `target/financial-ledger-api-0.0.1-SNAPSHOT.jar` (`BUILD SUCCESS`).
+  - `python .github/scripts/ci_checks.py` passes including root `skills/` and Stage 2/3 submission path checks.
+  - Stage 3 submission deliverables added: `tests/README.md`, `docs/testing.md`, `docs/defects.md`, `docs/traceability.md`, and `skills/simulate-transfer/SKILL.md`.
+  - Live `local-check` and 14-step `simulate-transfer` skill evaluations re-executed and passed on 2026-12-02 against a dedicated disposable DB (`target/stage3-eval/simulate_eval.db`).
+  - External GitHub items remaining: pushing the branch to trigger a fresh `.github/workflows/ci.yml` cloud run, team PR review, linking GitHub Issues, and creating the release tag.
 
 - **Dev Plan Stages 1–2 (Foundation, Auth, Wallets, Funding, Ledger Core):** Implemented and verified locally (`PR #9`, `#10`, `#12`, `#14`); fixed Jackson 3 (`tools.jackson.databind`) imports for Spring Boot 4.1.2.
 - **Dev Plan Stages 3–4 (Transfers, Idempotency, Concurrency):** Implemented and verified with multi-threaded concurrency tests (`PR #13`, `#21`); strengthened with `TransferWorkflowRollbackAndUnitTest` (`PR #23`).

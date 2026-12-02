@@ -40,7 +40,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
-        return HttpMethod.GET.matches(request.getMethod()) && "/health".equals(request.getRequestURI());
+        return (HttpMethod.GET.matches(request.getMethod()) && "/health".equals(request.getRequestURI()))
+                || SecurityConfig.isStaticUiGet(request);
     }
 
     @Override

@@ -140,7 +140,7 @@ def check_secrets(errors: list[str]) -> None:
             if k in ("app.admin-api-key", "app.ledger-hmac-secret") and v and not v.startswith("${"):
                 errors.append(f"[SECRET] Hardcoded secret value in src/main/resources/application.properties:{lineno} for {k}")
 
-    scan_roots = ["src", "docs", "brain", ".github", "ai-sessions", "README.md", "AGENTS.md", "CHANGELOG.md", "pom.xml", ".env.example"]
+    scan_roots = ["src", "docs", "brain", "skills", "tests", ".github", "ai-sessions", "README.md", "AGENTS.md", "CHANGELOG.md", "pom.xml", ".env.example"]
     files_to_scan: list[Path] = []
     for item in scan_roots:
         p = ROOT / item
@@ -186,43 +186,79 @@ def build_brain_index() -> tuple[set[str], set[str], set[str]]:
     return stems, rel_paths, resource_stems
 
 
+REQUIRED_ROOT_SKILLS = [
+    "skills/brain/brain-refine/SKILL.md",
+    "skills/brain/brain-query/SKILL.md",
+    "skills/local-check/SKILL.md",
+    "skills/simulate-transfer/SKILL.md",
+]
+
+REQUIRED_SUBMISSION_DOCS = [
+    "docs/architecture.md",
+    "docs/testing.md",
+    "docs/defects.md",
+    "docs/traceability.md",
+    "tests/README.md",
+]
+
+
+def validate_skill_file(skill_md: Path, resource_targets: set[str], errors: list[str]) -> None:
+    name_re = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
+    rel = skill_md.relative_to(ROOT).as_posix()
+    if not skill_md.is_file():
+        errors.append(f"[SKILL] Missing {rel}")
+        return
+    text = skill_md.read_text(encoding="utf-8")
+    fm, err = parse_frontmatter(text)
+    if err:
+        errors.append(f"[SKILL] {rel}: {err}")
+        return
+    name = str(fm.get("name", "")).strip()
+    desc = str(fm.get("description", "")).strip()
+    dir_name = skill_md.parent.name
+    if not name:
+        errors.append(f"[SKILL] {rel}: missing non-empty 'name' in frontmatter")
+    else:
+        if not name_re.match(name) or len(name) > 64:
+            errors.append(f"[SKILL] {rel}: invalid Agent Skills name '{name}'")
+        if name != dir_name:
+            errors.append(f"[SKILL] {rel}: frontmatter name '{name}' does not match directory '{dir_name}'")
+    if not desc:
+        errors.append(f"[SKILL] {rel}: missing non-empty 'description' in frontmatter")
+
+    links = [m.group(1).split("|")[0].split("#")[0].strip() for m in re.finditer(r"\[\[([^\]]+)\]\]", strip_code(text))]
+    if not any(target in resource_targets for target in links):
+        errors.append(f"[SKILL] {rel}: must cite at least one distilled note in brain/resources/ (SB-3)")
+
+
 def check_skills(resource_targets: set[str], errors: list[str]) -> None:
     skills_dir = ROOT / "brain/skills"
     if not skills_dir.is_dir():
         errors.append("[SKILL] Missing brain/skills directory")
-        return
-    name_re = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
-    skill_dirs = sorted(d for d in skills_dir.iterdir() if d.is_dir())
-    if not skill_dirs:
-        errors.append("[SKILL] No skill directories found under brain/skills")
-        return
-
-    for d in skill_dirs:
-        skill_md = d / "SKILL.md"
-        rel = skill_md.relative_to(ROOT).as_posix()
-        if not skill_md.is_file():
-            errors.append(f"[SKILL] Missing SKILL.md in {d.relative_to(ROOT).as_posix()}")
-            continue
-        text = skill_md.read_text(encoding="utf-8")
-        fm, err = parse_frontmatter(text)
-        if err:
-            errors.append(f"[SKILL] {rel}: {err}")
-            continue
-        name = str(fm.get("name", "")).strip()
-        desc = str(fm.get("description", "")).strip()
-        if not name:
-            errors.append(f"[SKILL] {rel}: missing non-empty 'name' in frontmatter")
+    else:
+        skill_dirs = sorted(d for d in skills_dir.iterdir() if d.is_dir())
+        if not skill_dirs:
+            errors.append("[SKILL] No skill directories found under brain/skills")
         else:
-            if not name_re.match(name) or len(name) > 64:
-                errors.append(f"[SKILL] {rel}: invalid Agent Skills name '{name}'")
-            if name != d.name:
-                errors.append(f"[SKILL] {rel}: frontmatter name '{name}' does not match directory '{d.name}'")
-        if not desc:
-            errors.append(f"[SKILL] {rel}: missing non-empty 'description' in frontmatter")
+            for d in skill_dirs:
+                validate_skill_file(d / "SKILL.md", resource_targets, errors)
 
-        links = [m.group(1).split("|")[0].split("#")[0].strip() for m in re.finditer(r"\[\[([^\]]+)\]\]", strip_code(text))]
-        if not any(target in resource_targets for target in links):
-            errors.append(f"[SKILL] {rel}: must cite at least one distilled note in brain/resources/ (SB-3)")
+    for rel_skill in REQUIRED_ROOT_SKILLS:
+        validate_skill_file(ROOT / rel_skill, resource_targets, errors)
+
+
+def check_submission_deliverables(errors: list[str]) -> None:
+    for rel in REQUIRED_SUBMISSION_DOCS:
+        p = ROOT / rel
+        if not p.is_file() or not p.read_text(encoding="utf-8").strip():
+            errors.append(f"[SUBMISSION] Missing or empty required deliverable: {rel}")
+
+    arch = ROOT / "docs/architecture.md"
+    if arch.is_file():
+        arch_text = arch.read_text(encoding="utf-8")
+        for diagram_token in ("erDiagram", "classDiagram", "flowchart"):
+            if diagram_token not in arch_text:
+                errors.append(f"[SUBMISSION] docs/architecture.md missing Mermaid '{diagram_token}' diagram")
 
 
 def check_brain_schema(errors: list[str]) -> None:
@@ -267,6 +303,8 @@ def check_wikilinks_and_adrs(stems: set[str], rel_paths: set[str], resource_targ
         if ".obsidian" in p.parts or "archive" in p.parts:
             continue
         md_files.append(p)
+    if (ROOT / "skills").is_dir():
+        md_files.extend(sorted((ROOT / "skills").rglob("*.md")))
     md_files.extend(sorted((ROOT / "docs/adr").glob("*.md")))
     trace_matrix = ROOT / "docs/traceability-matrix.md"
     if trace_matrix.is_file():
@@ -295,6 +333,7 @@ def main() -> int:
     check_lint_and_yaml(errors)
     check_secrets(errors)
     check_skills(resource_targets, errors)
+    check_submission_deliverables(errors)
     check_brain_schema(errors)
     check_wikilinks_and_adrs(stems, rel_paths, resource_targets, errors)
 
@@ -304,7 +343,7 @@ def main() -> int:
             print(f"  - {err}", file=sys.stderr)
         return 1
 
-    print("All CI repository validation checks PASSED (lint, secrets, skills, brain schema, wikilinks, ADR citations).")
+    print("All CI repository validation checks PASSED (lint, secrets, skills, submission files, brain schema, wikilinks, ADR citations).")
     return 0
 
 

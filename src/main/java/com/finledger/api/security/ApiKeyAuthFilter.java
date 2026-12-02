@@ -61,7 +61,8 @@ public class ApiKeyAuthFilter extends OncePerRequestFilter {
         String path = request.getRequestURI();
         String method = request.getMethod();
         return (HttpMethod.GET.matches(method) && "/health".equals(path))
-                || (HttpMethod.POST.matches(method) && "/users".equals(path));
+                || (HttpMethod.POST.matches(method) && "/users".equals(path))
+                || SecurityConfig.isStaticUiGet(request);
     }
 
     @Override
