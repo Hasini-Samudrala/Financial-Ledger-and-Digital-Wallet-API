@@ -18,7 +18,7 @@ simulates a multi-currency digital wallet. It never holds real money.
 ```
 ┌────────────────────────────────────┐
 │          HTTP Client               │
-│  (curl / Postman / test suite)     │
+│ (curl / Postman / Web UI / tests)  │
 └───────────────┬────────────────────┘
                 │ HTTPS / HTTP
                 ▼
@@ -98,13 +98,275 @@ All state lives in a single SQLite file.
 
 **Security & rate-limit filters:** A Spring `SecurityFilterChain` bean
 (`SecurityConfig`) intercepts every request. `ApiKeyAuthFilter` passes
-`GET /health` and `POST /users` without credentials, and authenticates all
-other routes via `X-User-API-Key` or `X-Admin-API-Key` (never using Spring's
-auto-configured `InMemoryUserDetailsManager` or HTTP Basic auth; see ADR-002,
-NFR-6). `RateLimitFilter` runs immediately after `ApiKeyAuthFilter` to enforce
+`GET /health`, `POST /users`, and the static UI `GET` paths defined in
+`SecurityConfig.STATIC_UI_PATHS` (`/`, `/index.html`, `/styles.css`, `/app.js`,
+`/favicon.ico`) without credentials, and authenticates all other routes via
+`X-User-API-Key` or `X-Admin-API-Key` (never using Spring's auto-configured
+`InMemoryUserDetailsManager` or HTTP Basic auth; see ADR-002, NFR-6).
+`RateLimitFilter` runs immediately after `ApiKeyAuthFilter` to enforce
 in-memory fixed-window rate limits per authenticated `userId` (or per client IP
-for unauthenticated/admin routes and failed auth attempts). This in-memory
-limiter resets on restart and is intended for single-instance deployment only.
+for unauthenticated/admin routes and failed auth attempts), skipping `GET /health`
+and `SecurityConfig.STATIC_UI_PATHS`. This in-memory limiter resets on restart
+and is intended for single-instance deployment only.
+
+### 3.1 UML Component Diagram
+
+The component diagram below reflects the actual runtime components under `src/main/`:
+
+```mermaid
+flowchart TD
+    Client["HTTP Client / Browser UI<br/>(src/main/resources/static: index.html, styles.css, app.js)"]
+    subgraph WebSecurity["Security &amp; Cross-Cutting Components"]
+        SC["SecurityConfig"]
+        AAF["ApiKeyAuthFilter"]
+        RLF["RateLimitFilter"]
+        RLS["RateLimitService"]
+        GEH["GlobalExceptionHandler"]
+        SJNC["StrictJsonNumbersConfig"]
+    end
+    subgraph Controllers["REST Controller Components"]
+        HC["HealthController"]
+        UC["UserController"]
+        WC["WalletController"]
+        TC["TransferController"]
+        AFC["AdminFundingController"]
+        ALC["AdminLedgerController"]
+    end
+    subgraph Services["Application &amp; Domain Services"]
+        US["UserService"]
+        AKS["ApiKeyService"]
+        WS["WalletService"]
+        TS["TransferService"]
+        FS["FundingService"]
+        ALS["AdminLedgerService"]
+        LHCS["LedgerHashChainService"]
+        SCUR["SupportedCurrencies"]
+    end
+    subgraph DataAccess["JDBC Persistence &amp; Database Initialization"]
+        STE["SqliteTransactionExecutor"]
+        UR["UserRepository"]
+        WR["WalletRepository"]
+        LR["LedgerRepository"]
+        TR["TransferRepository"]
+        IR["IdempotencyRepository"]
+        DI["DatabaseInitializer"]
+        SQLC["SqliteConfig"]
+    end
+    DB[("SQLite Database (WAL mode)<br/>schema.sql + immutability triggers")]
+
+    Client --> SC
+    SC --> AAF --> RLF
+    RLF --> RLS
+    RLF --> Controllers
+    Controllers --> GEH
+    Controllers --> SJNC
+
+    UC --> US
+    WC --> WS
+    TC --> TS
+    AFC --> FS
+    ALC --> ALS
+
+    US --> AKS
+    US --> UR
+    US --> STE
+    WS --> US
+    WS --> WR
+    WS --> LR
+    WS --> SCUR
+    WS --> STE
+    TS --> TR
+    TS --> IR
+    TS --> WR
+    TS --> LR
+    TS --> LHCS
+    TS --> SCUR
+    TS --> STE
+    FS --> WR
+    FS --> LR
+    FS --> LHCS
+    FS --> SCUR
+    FS --> STE
+    ALS --> LHCS
+    ALS --> STE
+
+    DI --> SQLC
+    DI --> LHCS
+    DI --> SCUR
+    STE --> SQLC
+    SQLC --> DB
+```
+
+### 3.2 UML Class Diagram
+
+The class diagram below maps the core Java classes, records, and dependencies in `com.finledger.api`:
+
+```mermaid
+classDiagram
+    class UserController {
+        +register(RegisterUserRequest) ResponseEntity
+    }
+    class WalletController {
+        +createWallet(String, CreateWalletRequest, Authentication) ResponseEntity
+        +getWalletByUsernameAndCurrency(String, String, Authentication) ResponseEntity
+        +getWallet(String, Authentication) ResponseEntity
+        +getLedgerHistory(String, Long, Integer, Authentication) ResponseEntity
+    }
+    class TransferController {
+        +createTransfer(String, CreateTransferRequest, Authentication) ResponseEntity
+        +getTransfer(String, Authentication) ResponseEntity
+        +reverseTransfer(String, Authentication) ResponseEntity
+    }
+    class AdminFundingController {
+        +fundWallet(FundingRequest) ResponseEntity
+    }
+    class AdminLedgerController {
+        +verifyIntegrity() ResponseEntity
+        +reconcile() ResponseEntity
+    }
+    class HealthController {
+        +health() ResponseEntity
+    }
+
+    class UserService {
+        +registerUser(String) RegisteredUser
+        +resolveUserIdByUsername(String) String
+        +validateUsername(String) void
+    }
+    class ApiKeyService {
+        +generateForUser(String) GeneratedKey
+        +parse(String) ParsedKey
+        +verify(byte[], byte[], byte[]) boolean
+    }
+    class WalletService {
+        +createWalletByUsername(String, String, String) WalletRecord
+        +getWalletByUsernameAndCurrency(String, String, String) WalletRecord
+        +getWallet(String, String) WalletRecord
+        +getLedgerHistory(String, String, Long, Integer) LedgerHistoryResponse
+    }
+    class TransferService {
+        +createTransfer(String, String, String, String, String, Long) TransferExecutionResult
+        +getTransfer(String, String) TransferRecord
+        +reverseTransfer(String, String) TransferRecord
+        +computeFingerprint(String, String, String, String, long) byte[]
+    }
+    class FundingService {
+        +fundWallet(String, Long, String) FundingResult
+    }
+    class AdminLedgerService {
+        +verifyIntegrity() LedgerIntegrityReport
+        +reconcile() ReconciliationReport
+    }
+    class LedgerHashChainService {
+        +GENESIS_HASH : byte[]
+        +canonicalEncode(...) byte[]
+        +computeEntryHash(byte[], byte[]) byte[]
+        +computeCheckpointMac(long, byte[]) byte[]
+    }
+    class SqliteTransactionExecutor {
+        +executeWrite(SqlWork) T
+        +executeRead(SqlWork) T
+        +executeReadTransaction(SqlWork) T
+    }
+
+    class UserRepository {
+        +insert(Connection, UserRecord) void
+        +findById(Connection, String) UserRecord
+        +findByUsernameIgnoreCase(Connection, String) UserRecord
+        +existsByUsernameIgnoreCase(Connection, String) boolean
+    }
+    class WalletRepository {
+        +insert(Connection, WalletRecord) void
+        +findById(Connection, String) WalletRecord
+        +findByUserAndCurrency(Connection, String, String) WalletRecord
+        +addBalance(Connection, String, long) void
+    }
+    class LedgerRepository {
+        +createWalletAccount(Connection, String, String, String) void
+        +insertTransaction(Connection, String, String, String, String, String) void
+        +appendBalancedEntriesAndUpdateCheckpoint(...) void
+        +findWalletEntriesAfterSequence(Connection, String, long, int) List
+        +validateBalanced(String, List) void
+    }
+    class TransferRepository {
+        +insert(Connection, TransferRecord) void
+        +findById(Connection, String) TransferRecord
+        +markReversed(Connection, String) void
+    }
+    class IdempotencyRepository {
+        +findByUserAndKey(Connection, String, String) IdempotencyRecord
+        +insert(Connection, IdempotencyRecord) void
+    }
+
+    class UserRecord {
+        +userId : String
+        +username : String
+        +apiKeyHash : byte[]
+        +apiKeySalt : byte[]
+    }
+    class WalletRecord {
+        +walletId : String
+        +userId : String
+        +currencyCode : String
+        +balanceMinor : long
+    }
+    class TransferRecord {
+        +transferId : String
+        +sourceWalletId : String
+        +destinationWalletId : String
+        +currencyCode : String
+        +amountMinor : long
+        +status : String
+        +reversalOf : String
+        +createdAt : String
+    }
+    class IdempotencyRecord {
+        +userId : String
+        +idempotencyKey : String
+        +requestFingerprint : byte[]
+        +transferId : String
+        +createdAt : String
+    }
+    class LedgerEntryDraft {
+        +entryId : String
+        +accountId : String
+        +currencyCode : String
+        +debitMinor : long
+        +creditMinor : long
+    }
+
+    UserController --> UserService
+    WalletController --> WalletService
+    TransferController --> TransferService
+    AdminFundingController --> FundingService
+    AdminLedgerController --> AdminLedgerService
+
+    UserService --> ApiKeyService
+    UserService --> UserRepository
+    UserService --> SqliteTransactionExecutor
+    WalletService --> UserService
+    WalletService --> WalletRepository
+    WalletService --> LedgerRepository
+    WalletService --> SqliteTransactionExecutor
+    TransferService --> TransferRepository
+    TransferService --> IdempotencyRepository
+    TransferService --> WalletRepository
+    TransferService --> LedgerRepository
+    TransferService --> LedgerHashChainService
+    TransferService --> SqliteTransactionExecutor
+    FundingService --> WalletRepository
+    FundingService --> LedgerRepository
+    FundingService --> LedgerHashChainService
+    FundingService --> SqliteTransactionExecutor
+    AdminLedgerService --> LedgerHashChainService
+    AdminLedgerService --> SqliteTransactionExecutor
+
+    UserRepository ..> UserRecord
+    WalletRepository ..> WalletRecord
+    TransferRepository ..> TransferRecord
+    IdempotencyRepository ..> IdempotencyRecord
+    LedgerRepository ..> LedgerEntryDraft
+```
 
 ---
 
@@ -235,7 +497,7 @@ Client                  UserController         UserService          UserReposito
   │                           │                     │── hashKey(salt)     │
   │                           │                     │── insert(user) ─────▶
   │                           │                     │◀── OK ──────────────│
-  │◀── 201 {userId, apiKey} ──│◀── {userId, apiKey} │                     │
+  │◀── 201 {userId, username, apiKey} ──│◀── RegisteredUser ──│           │
 ```
 
 The plain API key is returned once and never stored.
@@ -245,20 +507,19 @@ The plain API key is returned once and never stored.
 ### 6.2 Wallet creation
 
 ```
-Client            WalletController      ApiKeyService      WalletService    DB
-  │                     │                    │                   │            │
-  │─ POST /users/{username}/wallets ─────────▶│                   │            │
-  │  X-User-API-Key                          │── verifyKey() ────▶            │
-  │                     │                    │◀─ userId ─────────│            │
-  │                     │── createWallet() ──────────────────────▶            │
-  │                     │                    │  check userId == pathId        │
-  │                     │                    │  check currency supported      │
-  │                     │                    │  check no duplicate wallet     │
-  │                     │                    │── BEGIN IMMEDIATE ─────────────▶
-  │                     │                    │── INSERT wallet ───────────────▶
-  │                     │                    │── INSERT ledger_account ───────▶
-  │                     │                    │── COMMIT ──────────────────────▶
-  │◀─ 201 {walletId} ───│◀──────────────────│                                │
+Client       ApiKeyAuthFilter   WalletController    WalletService          DB
+  │                 │                  │                  │                 │
+  │─ POST /users/{username}/wallets ──▶│                  │                 │
+  │  X-User-API-Key │─ parse/verify ──▶│                  │                 │
+  │                 │                  │── createWallet() ────────────────▶ │
+  │                 │                  │                  │── resolve username
+  │                 │                  │                  │   & check owner == authUser
+  │                 │                  │                  │   & check currency
+  │                 │                  │                  │── BEGIN IMMEDIATE ──▶
+  │                 │                  │                  │── check duplicate & INSERT wallet
+  │                 │                  │                  │── INSERT ledger_account ──▶
+  │                 │                  │                  │── COMMIT ───────────▶
+  │◀─ 201 WalletRecord ────────────────│◀─────────────────│                 │
 ```
 
 ---
@@ -286,30 +547,28 @@ Client       AdminFundingController    FundingService         DB
 ### 6.4 Transfer with idempotency
 
 ```
-Client           TransferController    TransferService          DB
-  │                    │                     │                   │
-  │─ POST /transfers ──▶                     │                   │
-  │  X-User-API-Key    │── transfer() ───────▶                   │
-  │  Idempotency-Key   │                     │── verify API key  │
-  │                    │                     │── BEGIN IMMEDIATE ▶
-  │                    │                     │── SELECT idempotency record
-  │                    │                       if exists and same fingerprint:
-  │                    │                     │── COMMIT; return cached result
-  │                    │                       if exists and different fingerprint:
-  │                    │                     │── COMMIT; return 409
-  │                    │                       if new:
-  │                    │                     │── check source ownership
-  │                    │                     │── check currency match
-  │                    │                     │── check source balance ≥ amount
-  │                    │                     │── INSERT Transfer
-  │                    │                     │── INSERT LedgerTransaction
-  │                    │                     │── INSERT LedgerEntry (debit source)
-  │                    │                     │── INSERT LedgerEntry (credit dest)
-  │                    │                     │── UPDATE both wallet balances
-  │                    │                     │── INSERT IdempotencyRecord
-  │                    │                     │── UPDATE integrity_checkpoints
-  │                    │                     │── COMMIT ──────────▶
-  │◀─ 201 {transferId}─│◀────────────────────│                   │
+Client     ApiKeyAuthFilter   TransferController    TransferService         DB
+  │               │                  │                     │                 │
+  │─ POST /transfers ───────────────▶│                     │                 │
+  │  X-User-API-Key                  │── createTransfer() ▶│                 │
+  │  Idempotency-Key                 │                     │── pre-lock read: ownership & currency
+  │               │                  │                     │── BEGIN IMMEDIATE ▶
+  │               │                  │                     │── SELECT idempotency record
+  │               │                  │                       if exists & same fingerprint:
+  │               │                  │                     │── COMMIT; return 200 replay
+  │               │                  │                       if exists & different fingerprint:
+  │               │                  │                     │── ROLLBACK; return 409 conflict
+  │               │                  │                       if new:
+  │               │                  │                     │── check source balance ≥ amount
+  │               │                  │                     │── INSERT Transfer
+  │               │                  │                     │── INSERT LedgerTransaction
+  │               │                  │                     │── INSERT LedgerEntry (debit source)
+  │               │                  │                     │── INSERT LedgerEntry (credit dest)
+  │               │                  │                     │── UPDATE both wallet balances
+  │               │                  │                     │── INSERT IdempotencyRecord
+  │               │                  │                     │── UPDATE integrity_checkpoints
+  │               │                  │                     │── COMMIT ────────▶
+  │◀─ 201 TransferRecord ────────────│◀────────────────────│                 │
 ```
 
 If `BEGIN IMMEDIATE` returns `SQLITE_BUSY`, the service retries up to the
@@ -337,26 +596,26 @@ to prevent lost updates. See [[race-conditions]] and ADR-003.
 ### 6.6 Reversal
 
 ```
-Client           TransferController    TransferService          DB
-  │                    │                     │                   │
-  │─ POST /transfers/{id}/reversal ──────────▶                   │
-  │  X-User-API-Key    │                     │── verify API key  │
-  │                    │                     │── BEGIN IMMEDIATE ▶
-  │                    │                     │── SELECT original Transfer
-  │                    │                     │── verify: caller owns source wallet
-  │                    │                     │── verify: status == COMPLETED
-  │                    │                     │── verify: not already reversed
-  │                    │                     │── verify: not itself a reversal
-  │                    │                     │── verify: dest has enough funds
-  │                    │                     │── INSERT reversal Transfer
-  │                    │                     │── INSERT LedgerTransaction
-  │                    │                     │── INSERT LedgerEntry (debit dest←source)
-  │                    │                     │── INSERT LedgerEntry (credit source)
-  │                    │                     │── UPDATE both wallet balances
-  │                    │                     │── UPDATE original transfer status → REVERSED
-  │                    │                     │── UPDATE integrity_checkpoints
-  │                    │                     │── COMMIT ──────────▶
-  │◀─ 201 {reversalId}─│◀────────────────────│                   │
+Client     ApiKeyAuthFilter   TransferController    TransferService         DB
+  │               │                  │                     │                 │
+  │─ POST /transfers/{id}/reversal ─▶│                     │                 │
+  │  X-User-API-Key                  │── reverseTransfer()▶│                 │
+  │               │                  │                     │── BEGIN IMMEDIATE ▶
+  │               │                  │                     │── SELECT original Transfer
+  │               │                  │                     │── verify: caller owns source wallet
+  │               │                  │                     │── verify: status == COMPLETED
+  │               │                  │                     │── verify: not already reversed
+  │               │                  │                     │── verify: not itself a reversal
+  │               │                  │                     │── verify: dest has enough funds
+  │               │                  │                     │── INSERT reversal Transfer
+  │               │                  │                     │── INSERT LedgerTransaction
+  │               │                  │                     │── INSERT LedgerEntry (debit dest←source)
+  │               │                  │                     │── INSERT LedgerEntry (credit source)
+  │               │                  │                     │── UPDATE both wallet balances
+  │               │                  │                     │── UPDATE original transfer status → REVERSED
+  │               │                  │                     │── UPDATE integrity_checkpoints
+  │               │                  │                     │── COMMIT ────────▶
+  │◀─ 201 TransferRecord ────────────│◀────────────────────│                 │
 ```
 
 ---
@@ -388,6 +647,7 @@ Client           TransferController    TransferService          DB
   - [[race-conditions]]
   - [[spring-transactional]]
   - [[api-idempotency-keys]]
+  - [[api-key-authentication]]
   - [[immutable-audit-trails-and-reversals]]
   - [[ledger-reconciliation]]
   - [[monetary-precision]]

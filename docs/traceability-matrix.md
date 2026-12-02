@@ -2,8 +2,8 @@
 
 - **Document:** `docs/traceability-matrix.md`
 - **Source baseline:** SRS v1.3 (`brain/srs/Financial_Ledger_Digital_Wallet_SRS_v1.3.pdf` — authoritative; `v1.2` is historical)
-- **Date:** 2026-11-28
-- **Status:** Core SRS features and audit hardening implemented and tested locally (41 JUnit tests passed at the last recorded run (surefire reports, 2026-11-28; 0 failures/errors/skipped); the final audit pass added 2 tests (`reconciliationReportsExactTotalsBeyondInt64AndModifiesNothing`, `decimalMonetaryAmountsAreRejectedWithoutAnyStateChange`) that have **not yet been run**, so 43 are expected after `./mvnw clean test`); GitHub PRs `#1`–`#25` merged on `main`. GitHub Issues are not linked in commit history (`Pending`), and the current local hardening/SDLC completion changes await PR review and GitHub Actions CI execution.
+- **Date:** 2026-12-02
+- **Status:** Core SRS features, audit hardening, and Stage 2/3 deliverables implemented and verified locally (**43/43 JUnit tests passed** on 2026-12-02 with 0 failures, 0 errors, 0 skipped; `ci_checks.py` passed; `mvnw package -DskipTests` succeeded); GitHub PRs `#1`–`#25` merged on `main`. GitHub Issues are not linked in commit history (`Pending`), and the recent local changes await PR review and GitHub Actions CI execution.
 
 ---
 
@@ -74,11 +74,11 @@
 
 | Req ID | Skill | File | Distilled Note Cited (SB-3) | Evaluation Status |
 |---|---|---|---|---|
-| SK-1 | simulate-transfer | `brain/skills/simulate-transfer/SKILL.md` | [[api-idempotency-keys]], [[double-entry-accounting]], [[race-conditions]], [[ledger-reconciliation]], [[integration-testing-and-rollback]] | Structure valid; partial live + JUnit; combined 14-step live run pending |
-| SK-2 | local-check | `brain/skills/local-check/SKILL.md` | [[integration-testing-and-rollback]], [[sqlite-acid-transactions-final]], [[spring-transactional]] | Structure valid; local check ran in Session 05; final live run pending |
-| SK-3 | brain-ingest | `brain/skills/brain-ingest/SKILL.md` | [[api-idempotency-keys]], [[api-key-authentication]] | Structure valid; end-to-end evaluation not yet recorded |
-| SK-4 | brain-refine | `brain/skills/brain-refine/SKILL.md` | [[double-entry-accounting]], [[monetary-precision]], etc. | Structure valid; end-to-end evaluation not yet recorded |
-| SK-5 | brain-query | `brain/skills/brain-query/SKILL.md` | [[double-entry-accounting]], [[monetary-precision]], etc. | Structure valid; live Stage 4 query evaluation pending |
+| SK-1 | simulate-transfer | `skills/simulate-transfer/SKILL.md` (and `brain/skills/simulate-transfer/SKILL.md`) | [[api-idempotency-keys]], [[double-entry-accounting]], [[race-conditions]], [[ledger-reconciliation]], [[integration-testing-and-rollback]] | Structure valid; 14-step live E2E passed (2026-11-29 & 2026-12-02) |
+| SK-2 | local-check | `skills/local-check/SKILL.md` (and `brain/skills/local-check/SKILL.md`) | [[integration-testing-and-rollback]], [[sqlite-acid-transactions-final]], [[spring-transactional]] | Structure valid; live check passed (2026-11-29 & 2026-12-02) |
+| SK-3 | brain-ingest | `brain/skills/brain-ingest/SKILL.md` | [[api-idempotency-keys]], [[api-key-authentication]] | Structure valid; standalone E2E evaluation not logged |
+| SK-4 | brain-refine | `skills/brain/brain-refine/SKILL.md` (and `brain/skills/brain-refine/SKILL.md`) | [[double-entry-accounting]], [[monetary-precision]], etc. | Structure valid; applied in review alignment (2026-12-02); standalone transcript pending |
+| SK-5 | brain-query | `skills/brain/brain-query/SKILL.md` (and `brain/skills/brain-query/SKILL.md`) | [[double-entry-accounting]], [[monetary-precision]], etc. | Structure valid; live Stage 4 query passed (2026-11-29) |
 
 ---
 
@@ -87,17 +87,17 @@
 | Req ID | Deliverable | File | GitHub PR / Evidence | Status |
 |---|---|---|---|---|
 | SE-1 | SRS v1.3 (authoritative) | `brain/srs/Financial_Ledger_Digital_Wallet_SRS_v1.3.pdf` | PR #1, #2, #4 | Complete (`v1.2` retained as historical) |
-| SE-2 | Architecture overview | `docs/architecture.md` | PR #11 (updated locally; PR pending) | Accepted & aligned |
+| SE-2 | Architecture overview (incl. ER, UML component & class diagrams) | `docs/architecture.md` | PR #11 (updated locally; PR pending) | Accepted & aligned (2026-12-02) |
 | SE-2 | Database and ledger design | `docs/design/database-ledger-design.md` | PR #7, #11 | Accepted & aligned |
 | SE-2 | User and wallet design | `docs/design/user-wallet-design.md` | PR #8, #11 | Superseded in part by ADRs & username enhancement |
 | SE-2 | Transfer and concurrency design | `docs/design/transfer-and-concurrency-design.md` | PR #11 | Accepted & aligned |
 | SE-3 | ADR-001 through ADR-006 | `docs/adr/ADR-001`–`ADR-006` | PR #11 (`ADR-002` updated locally) | All Accepted; all cite Brain notes |
 | SE-4 | Development plan | `docs/development-plan.md` | PR #11 | Documented (Dev Stages 1–6 complete; Stage 7 local complete) |
-| SE-5 | Traceability matrix | `docs/traceability-matrix.md` | PR #11 (updated locally; PR pending) | Real PRs `#7`–`#25` mapped; GitHub Issues pending |
+| SE-5 | Traceability matrix & document | `docs/traceability-matrix.md`, `docs/traceability.md` | PR #11 (updated locally; PR pending) | Real PRs `#7`–`#25` mapped; GitHub Issues pending |
 | SE-6 | Isolate external dependencies behind a provider interface | N/A — self-contained local API with no external service integrations (SQLite accessed via JDBC repositories) | — | Not Applicable |
-| SE-7 | Root README.md & OpenAPI spec | `README.md`, `docs/openapi.yaml` | PR #11 (updated locally; PR pending) | Documented & YAML-validated locally (12 endpoints, incl. `429`) |
-| SE-7 | AI-Assisted SDLC records & logs | `ai-sessions/`, `brain/projects/stage-reviews.md`, `defect-log.md`, `skill-evaluations.md` | PR #11 (updated locally; PR pending) | Documented locally; Stage 4 live demo & release tag pending |
-| CI-1..CI-6 | GitHub Actions CI (build, lint, isolated tests, secret scan, `SKILL.md`, brain schema & wikilinks) | `.github/workflows/ci.yml`, `.github/scripts/ci_checks.py`, `src/test/resources/application.properties` | PR #18, #21 (updated locally; PR pending) | Verified locally (`ci_checks.py` + `mvnw clean package`); GitHub PR run pending |
+| SE-7 | Root README.md, Testing, Defects, Tests README & OpenAPI spec | `README.md`, `docs/openapi.yaml`, `docs/testing.md`, `docs/defects.md`, `tests/README.md` | PR #11 (updated locally; PR pending) | Complete & verified locally (2026-12-02) |
+| SE-7 | AI-Assisted SDLC records & logs | `ai-sessions/`, `brain/projects/stage-reviews.md`, `defect-log.md`, `skill-evaluations.md` | PR #11 (updated locally; PR pending) | Documented & aligned locally (2026-12-02) |
+| CI-1..CI-6 | GitHub Actions CI (build, lint, isolated tests, secret scan, `SKILL.md`, brain schema & wikilinks) | `.github/workflows/ci.yml`, `.github/scripts/ci_checks.py`, `src/test/resources/application.properties` | PR #18, #21 (updated locally; PR pending) | Verified locally (`ci_checks.py`, 43/43 tests, `mvnw package`); GitHub PR run pending |
 
 ---
 
@@ -105,10 +105,10 @@
 
 | Defect | Fix | Regression test | Status |
 |---|---|---|---|
-| `DEF-08` amount cap / funding & transfer overflow | `FundingService`, `TransferService.createTransfer`, `AppProperties` | `MaxAmountValidationIntegrationTest`; `AuditRegressionIntegrationTest.cumulativeFundingAndTransferDestinationOverflowRollBackCompletely` | Passed in last recorded run |
-| `DEF-09` rate limiting / HTTP 429 | `RateLimitService`, `RateLimitFilter`, `ApiKeyAuthFilter` | `RateLimitIntegrationTest` | Passed in last recorded run |
-| `DEF-11` reversal balance overflow | `TransferService.reverseTransfer` | `AuditRegressionIntegrationTest.reversalBalanceOverflowRejectsAndLeavesZeroPartialChanges` | Passed in last recorded run |
-| `DEF-12` literal JSON `null` request bodies | Spring required-body handling + `GlobalExceptionHandler`; defensive checks in `AdminFundingController`, `TransferController` | `AuditRegressionIntegrationTest.literalNullJsonBodiesReturn400ValidationErrorWithoutPartialState` | Passed in last recorded run (contract test) |
-| `DEF-13` reconciliation `SUM()` integer overflow | `AdminLedgerService` (per-row `BigInteger` aggregation) | `AuditRegressionIntegrationTest.reconciliationReportsExactTotalsBeyondInt64AndModifiesNothing` | Added; **not yet run** |
-| `DEF-15` decimal JSON amount (`10.5`) silently truncated by Jackson (TQ-6) | `StrictJsonNumbersConfig` (disables `ACCEPT_FLOAT_AS_INT`) | `AuditRegressionIntegrationTest.decimalMonetaryAmountsAreRejectedWithoutAnyStateChange` | Added; **not yet run** |
-| `DEF-14` ineffective compiler lint flag | `pom.xml` (`maven-compiler-plugin` `compilerArgs`), `.github/workflows/ci.yml` | CI step `Compile with Java lint checks` | Not yet run |
+| `DEF-08` amount cap / funding & transfer overflow | `FundingService`, `TransferService.createTransfer`, `AppProperties` | `MaxAmountValidationIntegrationTest`; `AuditRegressionIntegrationTest.cumulativeFundingAndTransferDestinationOverflowRollBackCompletely` | Passed (2026-12-02) |
+| `DEF-09` rate limiting / HTTP 429 | `RateLimitService`, `RateLimitFilter`, `ApiKeyAuthFilter` | `RateLimitIntegrationTest` | Passed (2026-12-02) |
+| `DEF-11` reversal balance overflow | `TransferService.reverseTransfer` | `AuditRegressionIntegrationTest.reversalBalanceOverflowRejectsAndLeavesZeroPartialChanges` | Passed (2026-12-02) |
+| `DEF-12` literal JSON `null` request bodies | Spring required-body handling + `GlobalExceptionHandler`; defensive checks in `AdminFundingController`, `TransferController` | `AuditRegressionIntegrationTest.literalNullJsonBodiesReturn400ValidationErrorWithoutPartialState` | Passed (2026-12-02) |
+| `DEF-13` reconciliation `SUM()` integer overflow | `AdminLedgerService` (per-row `BigInteger` aggregation) | `AuditRegressionIntegrationTest.reconciliationReportsExactTotalsBeyondInt64AndModifiesNothing` | Passed (2026-12-02) |
+| `DEF-15` decimal JSON amount (`10.5`) silently truncated by Jackson (TQ-6) | `StrictJsonNumbersConfig` (disables `ACCEPT_FLOAT_AS_INT`) | `AuditRegressionIntegrationTest.decimalMonetaryAmountsAreRejectedWithoutAnyStateChange` | Passed (2026-12-02) |
+| `DEF-14` ineffective compiler lint flag | `pom.xml` (`maven-compiler-plugin` `compilerArgs`), `.github/workflows/ci.yml` | Verified via `mvnw -X compile` (`-Xlint:unchecked`, `-Xlint:deprecation`, `BUILD SUCCESS`) | Verified locally (2026-12-02); cloud CI run pending push |

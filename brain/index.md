@@ -11,7 +11,7 @@ This vault stores research, technical decisions, project knowledge, and notes cr
 - [[projects/defect-log|Defect Log]]
 - [[projects/skill-evaluations|Skill Evaluation Evidence]]
 - **Authoritative SRS:** `brain/srs/Financial_Ledger_Digital_Wallet_SRS_v1.3.pdf` (`v1.2` retained as historical archive only)
-- **Repository Deliverables (outside vault):** `README.md`, `CHANGELOG.md`, `docs/openapi.yaml`, `docs/architecture.md`, `docs/development-plan.md`, `docs/traceability-matrix.md`, `ai-sessions/README.md`
+- **Repository Deliverables (outside vault):** `README.md`, `CHANGELOG.md`, `docs/openapi.yaml`, `docs/architecture.md`, `docs/testing.md`, `docs/defects.md`, `docs/traceability.md`, `docs/traceability-matrix.md`, `docs/development-plan.md`, `tests/README.md`, `skills/`, `ai-sessions/README.md`
 - [[log|Activity Log]]
 - [[AGENTS|Agent Instructions]]
 
@@ -24,7 +24,7 @@ Notes related to the development of our project.
 - [[projects/defect-log|Defect Log]]
 - [[projects/skill-evaluations|Skill Evaluation Evidence]]
 - **Authoritative SRS:** `brain/srs/Financial_Ledger_Digital_Wallet_SRS_v1.3.pdf` (`v1.2` retained as historical archive only)
-- **Repository Deliverables (outside vault):** `README.md`, `CHANGELOG.md`, `docs/openapi.yaml`, `docs/architecture.md`, `docs/development-plan.md`, `docs/traceability-matrix.md`, `ai-sessions/README.md`
+- **Repository Deliverables (outside vault):** `README.md`, `CHANGELOG.md`, `docs/openapi.yaml`, `docs/architecture.md`, `docs/testing.md`, `docs/defects.md`, `docs/traceability.md`, `docs/traceability-matrix.md`, `docs/development-plan.md`, `tests/README.md`, `skills/`, `ai-sessions/README.md`
 
 ## Research Resources
 

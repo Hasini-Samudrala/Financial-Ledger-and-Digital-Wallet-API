@@ -82,6 +82,18 @@ curl http://localhost:8080/health
 # {"status":"UP"}
 ```
 
+### Accessing the Web UI
+
+Once the server is running, open the built-in web console in your browser:
+
+- **URL:** `http://localhost:8080/` (served from Spring Boot static resources under `src/main/resources/static/`)
+- **Features:** Dashboard balances & summary, Wallet Operations (user registration, wallet creation, admin funding, balance lookup, transfers & reversals), Concurrency Testing Lab (`Promise.all` same-idempotency-key and overdraft race tests), and Ledger & Verification (paginated ledger entries, `GET /admin/ledger-integrity`, `GET /admin/reconciliation`).
+- **Disposable DB tip:** For demos and concurrency testing, start with a disposable database file, e.g.:
+  ```powershell
+  .\mvnw.cmd spring-boot:run "-Dspring-boot.run.arguments=--spring.datasource.url=jdbc:sqlite:./target/demo_ui.db"
+  ```
+- **Security note:** API keys (`X-User-API-Key` and `X-Admin-API-Key`) entered in the UI are kept strictly in browser memory and are never persisted or hardcoded.
+
 ---
 
 ## Authentication
@@ -192,12 +204,22 @@ On Linux/macOS:
 ├── ai-sessions/                     # AI-Assisted SDLC session records
 ├── brain/                           # Second Brain (PARA notes, index, log, SRS, skills)
 ├── docs/
-│   ├── architecture.md              # Architecture, ER diagram, sequence diagrams
+│   ├── architecture.md              # Architecture, UML component/class, ER & sequence diagrams
+│   ├── defects.md                   # Defect log (DEF-01 through DEF-15)
 │   ├── development-plan.md          # Staged implementation plan
 │   ├── openapi.yaml                 # OpenAPI 3.0.3 specification
-│   ├── traceability-matrix.md       # Requirements-to-code/test traceability
+│   ├── testing.md                   # Testing strategy, 43-case table, execution summary, skill evals
+│   ├── traceability.md              # Stage 2/3 traceability document (FR-1..FR-5, NFR, BR, SK, SE)
+│   ├── traceability-matrix.md       # Detailed requirements-to-code/test traceability matrix
 │   ├── adr/                         # Accepted ADRs (ADR-001 through ADR-006)
 │   └── design/                      # Detailed user, database, transfer designs
+├── skills/
+│   ├── brain/brain-query/SKILL.md   # Second Brain query skill
+│   ├── brain/brain-refine/SKILL.md  # Second Brain refinement skill
+│   ├── local-check/SKILL.md         # Local build/test/health verification skill
+│   └── simulate-transfer/SKILL.md   # 14-step E2E transfer & concurrency verification skill
+├── tests/
+│   └── README.md                    # Automated test suite organization & FR-1..FR-5 guide
 └── src/
     ├── main/java/com/finledger/api/ # admin, config, db, exception, funding, health, ledger, security, transfer, user, wallet
     ├── main/resources/              # application.properties, schema.sql

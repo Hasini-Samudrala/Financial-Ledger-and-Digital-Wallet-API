@@ -18,7 +18,7 @@ Git repository history includes merged pull requests `#1` through `#25` on `main
 - **Documentation & Deliverables:** `README.md`, `docs/openapi.yaml`, `docs/architecture.md`, `docs/adr/ADR-001`–`ADR-006`, `docs/development-plan.md`, `docs/traceability-matrix.md` (with merged PRs `#7`–`#25`), `ai-sessions/`, Second Brain stage reviews, defect log (`DEF-01`–`DEF-10`), and skill evaluations.
 
 ### Fixed
-- Final audit pass (2026-11-28, unrun until the team executes `./mvnw clean test`): exact reconciliation totals beyond the signed 64-bit range (`DEF-13`), Java compiler lint genuinely enabled via `pom.xml` (`DEF-14`), strict integer JSON amounts (`StrictJsonNumbersConfig`, `DEF-15`), regression tests for reconciliation overflow and decimal amounts, SRS change record `docs/srs-change-record.md` (username wallet route, HTTP 429, exact totals), reconciled test-count documentation, and `STAGE4-MANUAL-CHECKLIST.md`.
+- Final audit pass (2026-11-28; subsequently verified in the 2026-11-29 and 2026-12-02 test runs): exact reconciliation totals beyond the signed 64-bit range (`DEF-13`), Java compiler lint genuinely enabled via `pom.xml` (`DEF-14`), strict integer JSON amounts (`StrictJsonNumbersConfig`, `DEF-15`), regression tests for reconciliation overflow and decimal amounts, SRS change record `docs/srs-change-record.md` (username wallet route, HTTP 429, exact totals), reconciled test-count documentation, and `STAGE4-MANUAL-CHECKLIST.md`.
 - Reversal balance overflow guard and literal-`null` body contract (`DEF-11`, `DEF-12`).
 - Upgraded `org.xerial:sqlite-jdbc` from `3.50.3.0` to `3.51.3.0` to resolve the SQLite WAL-reset bug (`DEF-01`).
 - Corrected insufficient-funds HTTP status from `422` to `409` per SRS v1.3 (`DEF-04`).
