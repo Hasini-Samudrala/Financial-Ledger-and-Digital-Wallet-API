@@ -143,9 +143,9 @@ Human review was carried out through feature-branch PRs (`AGENTS.md` Rule 7) and
 
 ### Initial Three-Way Design Division
 During the initial design phase, responsibilities were divided across three core areas:
-- **Samudrala Hasini (`BT2024113`) â€” User and Wallet Design:** User registration, API-key authentication, wallet creation, wallet ownership, and balance retrieval (corresponding to the initial `user-wallet-design.md` work and `FR-1.1`â€“`FR-1.5`).
-- **Perla Brinda (`IMT2024013`) â€” Database and Ledger Design:** Database and ledger architecture, ledger entries, double-entry accounting, and related persistence design (corresponding to the initial `database-ledger-design.md` work).
-- **Pasham Godha (`BT2024082`) â€” Transfer and Concurrency Design:** Money transfers, idempotency, concurrency handling, transaction safety, and overdraft prevention (corresponding to the initial `transfer-and-concurrency-design.md` work).
+- **Samudrala Hasini (`BT2024113`) : User and Wallet Design:** User registration, API-key authentication, wallet creation, wallet ownership, and balance retrieval (corresponding to the initial `user-wallet-design.md` work and `FR-1.1`â€“`FR-1.5`).
+- **Perla Brinda (`IMT2024013`) : Database and Ledger Design:** Database and ledger architecture, ledger entries, double-entry accounting, and related persistence design (corresponding to the initial `database-ledger-design.md` work).
+- **Pasham Godha (`BT2024082`) : Transfer and Concurrency Design:** Money transfers, idempotency, concurrency handling, transaction safety, and overdraft prevention (corresponding to the initial `transfer-and-concurrency-design.md` work).
 
 ### Implementation & Git-Verified Contributions
 While initial design ownership followed the three-way split above, implementation, testing, CI setup, and documentation tasks across PRs `#7`â€“`#27` (**52 commits** on `HEAD`) were shared across feature branches as recorded in Git history (`git shortlog -sn HEAD`):
